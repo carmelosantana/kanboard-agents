@@ -7,5 +7,12 @@
     "license": "MIT",
     "kanboard_version": ">=1.2.47",
     "php_version": ">=8.4",
-    "requires": []
+    "requires": [],
+    "recommends": [
+        {
+            "plugin": "Harbor",
+            "min_version": "2.3.0",
+            "reason": "Applies the suite theme to Kanboard pages that display Agents."
+        }
+    ]
 }
