@@ -105,7 +105,22 @@ class WipPageTest extends Base
         $this->assertSame('', trim($this->container['template']->render('Agents:layout/badge', ['wip_flagged' => 0])));
         $this->board();
         $this->assertSame(2, $view->flaggedCount());
-        $this->assertStringContainsString('2 flagged', $this->container['template']->render('Agents:layout/badge', ['wip_flagged' => 2]));
+        $badge = $this->container['template']->render('Agents:layout/badge', ['wip_flagged' => 2]);
+        $this->assertStringContainsString('2 flagged', $badge);
+        $this->assertStringContainsString('agents-wip-badge-bar', $badge);
+        // In Harbor's header status slot the badge is a bare header control, with no bar around it.
+        $inHeader = $this->container['template']->render('Agents:layout/badge', ['wip_flagged' => 2, 'wip_in_header' => true]);
+        $this->assertStringContainsString('agents-wip-badge--header', $inHeader);
+        $this->assertStringNotContainsString('agents-wip-badge-bar', $inHeader);
+        // There it is a flag with the count in a pill; the words live in the label, not on screen.
+        $this->assertStringContainsString('<span class="agents-wip-badge-count" aria-hidden="true">2</span>', $inHeader);
+        $this->assertStringContainsString('aria-label="2 flagged work in progress"', $inHeader);
+        $this->assertSame('', trim(strip_tags(str_replace('>2<', '><', $inHeader))));
+        $this->assertStringContainsString(
+            '>99+<',
+            $this->container['template']->render('Agents:layout/badge', ['wip_flagged' => 120, 'wip_in_header' => true])
+        );
+        $this->assertSame('', trim($this->container['template']->render('Agents:layout/badge', ['wip_flagged' => 0, 'wip_in_header' => true])));
         $this->actAsAppToken();
         $this->assertSame(0, $view->flaggedCount());
     }

@@ -18,10 +18,19 @@ class Plugin extends Base
         $this->hook->on('template:layout:css', ['template' => 'plugins/Agents/Assets/badge.css']);
         $this->hook->on('template:project-permission:after-adduser', ['template' => 'Agents:project_permission/add_all']);
         $container = $this->container;
+        // Harbor's app header has a status slot; without it the badge sits above the header.
         $this->hook->on('template:layout:top', [
             'template' => 'Agents:layout/badge',
             'callable' => function () use ($container) {
-                return ['wip_flagged' => (new WipView($container))->flaggedCount()];
+                return isset($container['harborShell'])
+                    ? []
+                    : ['wip_flagged' => (new WipView($container))->flaggedCount()];
+            },
+        ]);
+        $this->hook->on('template:harbor:header:status', [
+            'template' => 'Agents:layout/badge',
+            'callable' => function () use ($container) {
+                return ['wip_flagged' => (new WipView($container))->flaggedCount(), 'wip_in_header' => true];
             },
         ]);
 
@@ -47,6 +56,6 @@ class Plugin extends Base
     public function getPluginName(): string        { return 'Agents'; }
     public function getPluginDescription(): string { return t('Provision API-only agent users that drive Kanboard via MCP, and see their work in progress.'); }
     public function getPluginAuthor(): string      { return 'Carmelo Santana'; }
-    public function getPluginVersion(): string     { return '0.7.0'; }
+    public function getPluginVersion(): string     { return '0.7.1'; }
     public function getCompatibleVersion(): string { return '>=1.2.47'; }
 }
