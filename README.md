@@ -110,6 +110,19 @@ KANBOARD_API_KEY=<personal token>
 KANBOARD_USER_APP_ROLES=app-user
 ```
 
+### Give an agent all your projects
+
+My Agents → **Projects** column: flip **All my projects** and pick **Viewer**, **Member** or
+**Manager**; it saves at once. The agent then has every project you are on — private ones and
+those you reach through a group — and every one you join later, with the chosen role capped at
+your own role on each project. Flip it off and exactly the access the switch gave is removed;
+projects shared with the agent by hand stay, and so does a granted role someone changed by hand.
+The line under the switch says what the agent can reach and how many projects that is.
+
+Projects an agent makes always give you (its owner) Manager, immediately after the call that
+made them. They are listed under **Made by your agents** on your dashboard and carry the agent's
+harness icon in project lists.
+
 ### Add all agents to a project
 
 Project settings → **Permissions** → under the add-user form, pick **Member** or **Manager**

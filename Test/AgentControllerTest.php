@@ -14,6 +14,7 @@ class AgentControllerTest extends Base
         parent::setUp();
         require_once __DIR__.'/../Schema/Sqlite.php';
         \Kanboard\Plugin\Agents\Schema\version_1($this->container['db']->getConnection());
+        \Kanboard\Plugin\Agents\Schema\version_4($this->container['db']->getConnection());
         $_SESSION['user'] = $this->container['userModel']->getById(1);
         $this->container['response'] = $this->createMock(Response::class);
     }
@@ -76,7 +77,9 @@ class AgentControllerTest extends Base
         $this->assertStringContainsString('<select name="kind" id="form-kind" required>', $html);
         $this->assertStringContainsString('<option value="antigravity">Antigravity</option>', $html);
         $this->assertStringContainsString('<option value="claude" selected>Claude Code</option>', $html);
-        $this->assertSame(1, substr_count($html, ' selected>'));
+        $this->assertMatchesRegularExpression('~id="form-kind" required>.*?</select>~s', $html);
+        preg_match('~id="form-kind" required>.*?</select>~s', $html, $kindSelect);
+        $this->assertSame(1, substr_count($kindSelect[0], ' selected>'));
         $this->assertStringContainsString('<optgroup label="Other">', $html);
         $this->assertStringNotContainsString('agents-directory', $html);
         $this->assertStringContainsString('<option value="t3-code">T3 Code</option>', $html);

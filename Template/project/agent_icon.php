@@ -1,0 +1,1 @@
+<?php if (! empty($made_by)): ?><span class="agents-made" title="<?= $this->text->e(t('Made by %s', $made_by['username'])) ?>"><img src="<?= $this->url->href('AgentController', 'icon', ['plugin' => 'Agents', 'kind' => $made_by['kind']]) ?>" width="14" height="14" alt="<?= $this->text->e(t('Made by %s', $made_by['username'])) ?>" loading="lazy"></span><?php endif ?>

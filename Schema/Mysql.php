@@ -1,7 +1,7 @@
 <?php
 namespace Kanboard\Plugin\Agents\Schema;
 
-const VERSION = 3;
+const VERSION = 4;
 
 function version_1($pdo)
 {
@@ -25,4 +25,17 @@ function version_3($pdo)
 {
     require_once __DIR__.'/../Model/ProvenanceRelabel.php';
     \Kanboard\Plugin\Agents\Model\ProvenanceRelabel::run($pdo);
+}
+
+function version_4($pdo)
+{
+    $pdo->exec("ALTER TABLE agents ADD COLUMN all_projects TINYINT(1) NOT NULL DEFAULT 0");
+    $pdo->exec("ALTER TABLE agents ADD COLUMN all_projects_role VARCHAR(25) NOT NULL DEFAULT 'project-member'");
+    $pdo->exec('CREATE TABLE IF NOT EXISTS agent_project_grants (
+        agent_user_id INT NOT NULL,
+        project_id INT NOT NULL,
+        role VARCHAR(25) NOT NULL,
+        created_at INT NOT NULL DEFAULT 0,
+        PRIMARY KEY(agent_user_id, project_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
 }
