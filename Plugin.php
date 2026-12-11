@@ -29,6 +29,8 @@ class Plugin extends Base
         $this->route->addRoute('agents',         'AgentController', 'index',   'Agents');
         $this->route->addRoute('agents/create',  'AgentController', 'create',  'Agents');
         $this->route->addRoute('agents/disable', 'AgentController', 'disable', 'Agents');
+        $this->route->addRoute('agents/disable/confirm', 'AgentController', 'confirmDisable', 'Agents');
+        $this->route->addRoute('agents/icon/:kind', 'AgentController', 'icon', 'Agents');
         $this->route->addRoute('agents/adopt',   'AgentController', 'adopt',   'Agents');
         $this->route->addRoute('agents/project/add-all', 'AgentProjectController', 'addAll', 'Agents');
         $this->projectAccessMap->add('AgentProjectController', 'addAll', Role::PROJECT_MANAGER);
@@ -45,6 +47,6 @@ class Plugin extends Base
     public function getPluginName(): string        { return 'Agents'; }
     public function getPluginDescription(): string { return t('Provision API-only agent users that drive Kanboard via MCP, and see their work in progress.'); }
     public function getPluginAuthor(): string      { return 'Carmelo Santana'; }
-    public function getPluginVersion(): string     { return '0.6.0'; }
+    public function getPluginVersion(): string     { return '0.7.0'; }
     public function getCompatibleVersion(): string { return '>=1.2.47'; }
 }

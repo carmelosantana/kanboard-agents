@@ -1,9 +1,11 @@
 <div class="page-header"><h2><?= t('My Agents') ?></h2></div>
+<?= $this->asset->css('plugins/Agents/Assets/agents.css') ?>
+<?= $this->asset->js('plugins/Agents/Assets/agents.js') ?>
 
 <form method="post" action="<?= $this->url->href('AgentController', 'create', ['plugin' => 'Agents']) ?>" class="form-inline">
     <?= $this->form->csrf() ?>
     <?= $this->form->label(t('Kind'), 'kind') ?>
-    <?= $this->form->select('kind', ['claude' => 'claude', 'codex' => 'codex', 'ollama' => 'ollama'], [], []) ?>
+    <?= $this->render('Agents:agent/kind_select', ['id' => 'form-kind']) ?>
     <?= $this->form->label(t('Label (optional)'), 'label') ?>
     <?= $this->form->text('label', [], [], ['placeholder' => t('Display name')]) ?>
     <button type="submit" class="btn btn-blue"><?= t('Create agent') ?></button>
@@ -18,7 +20,7 @@
     <?= $this->form->label(t('Owner'), 'owner_user_id') ?>
     <?= $this->form->select('owner_user_id', $users, [], []) ?>
     <label for="form-adopt-kind"><?= t('Kind') ?></label>
-    <input type="text" name="kind" id="form-adopt-kind" placeholder="claude" required pattern="[a-z0-9\-]{1,32}">
+    <?= $this->render('Agents:agent/kind_select', ['id' => 'form-adopt-kind', 'extra_kinds' => $custom_kinds ?? []]) ?>
     <button type="submit" class="btn btn-blue"><?= t('Adopt') ?></button>
 </form>
 <?php endif ?>
@@ -28,14 +30,15 @@
     <?php foreach ($agents as $a): ?>
     <tr>
         <td><?= $this->text->e($a['username']) ?></td>
-        <td><?= $this->text->e($a['kind']) ?></td>
+        <td><?= $this->render('Agents:agent/kind', ['kind' => $a['kind']]) ?></td>
         <?php if ($is_admin): ?><td><?= (int) $a['owner_user_id'] ?></td><?php endif ?>
         <td><?= $a['is_active'] ? t('Active') : t('Disabled') ?></td>
         <td>
             <?php if ($a['is_active']): ?>
-                <?= $this->url->link(t('Disable'), 'AgentController', 'disable', ['plugin' => 'Agents', 'agent_user_id' => $a['agent_user_id'], 'csrf_token' => $this->app->getToken()->getCSRFToken()], true) ?>
+                <?= $this->url->link('<i class="fa fa-ban fa-fw" aria-hidden="true"></i> '.t('Disable'), 'AgentController', 'confirmDisable', ['plugin' => 'Agents', 'agent_user_id' => $a['agent_user_id']], false, 'btn btn-red agents-disable js-modal-confirm', t('Disable this agent')) ?>
             <?php endif ?>
         </td>
     </tr>
     <?php endforeach ?>
 </table>
+

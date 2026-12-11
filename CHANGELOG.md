@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 — 2026-12-11
+
+- My Agents: the Kind dropdown (Create and Adopt) offers 23 coding-agent harnesses grouped Coding agents / Other / Legacy, A to Z, Claude Code preselected; Adopt is a dropdown instead of free text, with an "In use" group for custom kinds already on the roster.
+- Renamed products show as their successor (`cursor` → Grok Build, `windsurf` → Devin); existing `claude`/`codex`/`ollama` rows are unchanged.
+- The Kind column shows each vendor's favicon, linked to its site, falling back to a monogram in the harness colour. Favicons come only from catalogued HTTPS URLs, without following redirects, capped at 256 KB while downloading, cached 30 days and served under a sandbox CSP.
+- Disable is a red button that opens a confirmation warning the action is not reversible from My Agents.
 ## 0.6.0 — 2026-11-30
 
 - Recommend Harbor 2.3.0 for suite theming.
