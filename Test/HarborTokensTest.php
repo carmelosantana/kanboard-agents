@@ -94,12 +94,18 @@ class HarborTokensTest extends Base
         $this->assertStringContainsString('plugins/Agents/Assets/badge.css', $cssLinks);
 
         $css = file_get_contents(self::ROOT.'/Assets/badge.css');
-        $this->assertLessThanOrEqual(512, strlen($css));
-        preg_match_all('~([^{}]+)\{~', self::stripComments($css), $matches);
+        $this->assertLessThanOrEqual(1024, strlen($css));
+        $rules = preg_replace('~@media\s*\([^)]*\)\s*\{~', '', self::stripComments($css));
+        preg_match_all('~([^{}]+)\{~', $rules, $matches);
         $this->assertNotEmpty($matches[1]);
         foreach ($matches[1] as $selectorList) {
             foreach (explode(',', $selectorList) as $selector) {
-                $this->assertContains(trim($selector), ['.agents-wip-badge-bar', '.agents-wip-badge', '.agents-wip-badge:hover']);
+                $this->assertContains(trim($selector), [
+                    '.agents-wip-badge-bar', '.agents-wip-badge', '.agents-wip-badge:hover',
+                    // The same badge inside Harbor's header status slot: a flag button with a count pill.
+                    '.agents-wip-badge--header', '.agents-wip-badge--header:hover', '.agents-wip-badge--header .fa',
+                    '.agents-wip-badge-count',
+                ]);
             }
         }
     }

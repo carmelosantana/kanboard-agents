@@ -91,7 +91,7 @@ class FaviconCache
         $ok = curl_exec($ch);
         $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
         $error = curl_error($ch);
-        curl_close($ch);
+        unset($ch); // curl_close() is deprecated in PHP 8.5; dropping the handle frees it.
         if ($tooBig) {
             throw new \RuntimeException('Icon is larger than '.self::MAX_BYTES.' bytes');
         }

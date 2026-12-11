@@ -26,4 +26,12 @@
 .agents-wip-cw5{border-left-color:rgba(229,62,62,.8)}.agents-wip-cw4{border-left-color:rgba(214,158,46,.8)}
 .agents-wip-cw3{border-left-color:rgba(66,133,244,.8)}.agents-wip-cw2{border-left-color:rgba(128,90,213,.8)}
 .agents-wip-cardfix{margin-top:4px}
-@media (max-width:700px){.agents-wip .agents-wip-owner{display:none}}
+/* Phone: each queue row stacks (ticket, then flags and idle, then the fix) so nothing is cut off sideways. */
+@media (max-width:700px){.agents-wip .agents-wip-owner{display:none}
+.agents-wip-queue,.agents-wip-queue tbody{display:block}
+.agents-wip-queue tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:10px 0}
+.agents-wip-queue tr:first-child{display:none}
+.agents-wip-queue td{display:block;padding:0;border:0;background:none}
+.agents-wip-queue td:nth-child(2){grid-row:1;grid-column:1/-1}
+.agents-wip-queue td:nth-child(5){grid-column:1/-1}
+.agents-wip-fix .btn{min-height:44px}}

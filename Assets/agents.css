@@ -2,3 +2,9 @@
 .agents-kind{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .agents-kind-icon{width:16px;height:16px;object-fit:contain;flex:none}
 .agents-disable{white-space:nowrap}
+/* Create and adopt forms: each label sits over its field; the pairs wrap as a row. */
+.agents-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 12px;margin:0 0 16px}
+.agents-field{display:grid;gap:4px;min-width:0}
+.agents-field label{margin:0}
+.agents-form :is(input,select){margin:0;max-width:100%}
+.agents-table{overflow-x:auto}
