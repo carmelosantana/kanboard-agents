@@ -99,7 +99,7 @@ The `agents` table is created automatically on first load via the plugin schema 
 
 ## Usage
 
-Open the top-right avatar menu → **My Agents** → pick a kind (claude / codex / ollama) and
+Open the top-right avatar menu → **My Agents** → pick a kind (Claude Code, Codex, Antigravity, T3 Code and the rest of the harness catalogue in `Model/HarnessCatalog.php`) and
 create. Copy the token and the MCP env snippet immediately — the token is not shown again.
 
 ```

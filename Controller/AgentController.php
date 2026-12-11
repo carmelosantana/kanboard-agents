@@ -2,7 +2,10 @@
 namespace Kanboard\Plugin\Agents\Controller;
 
 use Kanboard\Controller\BaseController;
+use Kanboard\Core\Controller\AccessForbiddenException;
 use Kanboard\Plugin\Agents\Model\AgentProvisioner;
+use Kanboard\Plugin\Agents\Model\FaviconCache;
+use Kanboard\Plugin\Agents\Model\HarnessCatalog;
 use Kanboard\Plugin\Agents\Model\AgentTable;
 
 class AgentController extends BaseController
@@ -26,7 +29,16 @@ class AgentController extends BaseController
             'agents'   => $rows,
             'is_admin' => $isAdmin,
             'users'    => $isAdmin ? $this->userModel->getActiveUsersList() : [],
+            'custom_kinds' => $isAdmin ? $this->customKinds($rows) : [],
         ]));
+    }
+
+    /** Kinds on the roster that the catalogue doesn't know (adopted by hand or by API), A to Z, for the adopt dropdown. */
+    private function customKinds(array $rows): array
+    {
+        $kinds = array_unique(array_filter(array_column($rows, 'kind'), fn ($k) => is_string($k) && HarnessCatalog::get($k) === null));
+        sort($kinds);
+        return array_values($kinds);
     }
 
     public function create()
@@ -48,6 +60,36 @@ class AgentController extends BaseController
             'result'   => $result,
             'endpoint' => $base.'/jsonrpc.php',
         ]));
+    }
+
+    /** The confirmation shown (in Kanboard's modal) before Disable, warning that it cannot be undone here. */
+    public function confirmDisable()
+    {
+        $agentId = $this->request->getIntegerParam('agent_user_id');
+        if (! (new AgentProvisioner($this->container))->canManage($agentId, $this->userSession->getId(), $this->userSession->isAdmin())) {
+            throw new AccessForbiddenException();
+        }
+        $user = $this->userModel->getById($agentId);
+        $this->response->html($this->template->render('Agents:agent/disable', [
+            'agent_user_id' => $agentId,
+            'username'      => $user['username'] ?? '(deleted)',
+        ]));
+    }
+
+    /** A harness's cached favicon, or its monogram badge when there is none (or ?monogram=1, the <img> fallback). Only catalogued URLs are ever fetched. */
+    public function icon()
+    {
+        $kind = preg_replace('/[^a-z0-9-]/', '', strtolower((string) $this->request->getStringParam('kind')));
+        $monogram = $this->request->getIntegerParam('monogram') === 1;
+        $icon = $kind !== '' && ! $monogram ? (new FaviconCache($this->container))->get($kind) : null;
+        $icon ??= ['body' => HarnessCatalog::monogram($kind), 'mime' => 'image/svg+xml'];
+
+        $this->response->withContentType($icon['mime']);
+        $this->response->withHeader('X-Content-Type-Options', 'nosniff');
+        $this->response->withHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+        $this->response->withCache(86400);
+        $this->response->withBody($icon['body']);
+        $this->response->send();
     }
 
     public function disable()

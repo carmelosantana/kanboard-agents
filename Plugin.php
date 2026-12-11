@@ -16,6 +16,7 @@ class Plugin extends Base
         $this->hook->on('template:header:dropdown', ['template' => 'Agents:header/dropdown']);
         $this->hook->on('template:dashboard:sidebar', ['template' => 'Agents:dashboard/sidebar']);
         $this->hook->on('template:layout:css', ['template' => 'plugins/Agents/Assets/badge.css']);
+        $this->hook->on('template:layout:js', ['template' => 'plugins/Agents/Assets/agents.js']);
         $this->hook->on('template:project-permission:after-adduser', ['template' => 'Agents:project_permission/add_all']);
         $container = $this->container;
         $this->hook->on('template:layout:top', [
@@ -29,6 +30,8 @@ class Plugin extends Base
         $this->route->addRoute('agents',         'AgentController', 'index',   'Agents');
         $this->route->addRoute('agents/create',  'AgentController', 'create',  'Agents');
         $this->route->addRoute('agents/disable', 'AgentController', 'disable', 'Agents');
+        $this->route->addRoute('agents/disable/confirm', 'AgentController', 'confirmDisable', 'Agents');
+        $this->route->addRoute('agents/icon/:kind', 'AgentController', 'icon', 'Agents');
         $this->route->addRoute('agents/adopt',   'AgentController', 'adopt',   'Agents');
         $this->route->addRoute('agents/project/add-all', 'AgentProjectController', 'addAll', 'Agents');
         $this->projectAccessMap->add('AgentProjectController', 'addAll', Role::PROJECT_MANAGER);
