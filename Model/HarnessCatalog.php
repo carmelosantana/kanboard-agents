@@ -28,10 +28,10 @@ final class HarnessCatalog
         'cline'          => ['Cline', 'Cline', 'https://cline.bot/', 'https://cline.bot/assets/branding/favicons/favicon-256x256.png', 'community', '#5A5A5A'],
         'kilo-code'      => ['Kilo Code', 'Kilo', 'https://kilo.ai/', 'https://kilo.ai/favicon/apple-touch-icon.png', 'community', '#B8A31F'],
         'aider'          => ['Aider', 'Aider', 'https://aider.chat/', 'https://aider.chat/assets/icons/favicon-32x32.png', 'community', '#14B014'],
-        'goose'          => ['Goose', 'Block', 'https://block.github.io/goose/', 'https://github.com/block.png', 'community', '#2B2B2B'],
+        'goose'          => ['Goose', 'Block', 'https://block.github.io/goose/', 'https://avatars.githubusercontent.com/u/185116535?s=64&v=4', 'community', '#2B2B2B'],
         'zed'            => ['Zed', 'Zed Industries', 'https://zed.dev/', 'https://zed.dev/favicon_black_32.png', 'community', '#084CCF'],
         'warp'           => ['Warp', 'Warp', 'https://www.warp.dev/', 'https://www.warp.dev/favicon-96x96.png', 'community', '#01A4FF'],
-        'crush'          => ['Crush', 'Charm', 'https://github.com/charmbracelet/crush', 'https://github.com/charmbracelet.png', 'community', '#6B50FF'],
+        'crush'          => ['Crush', 'Charm', 'https://github.com/charmbracelet/crush', 'https://avatars.githubusercontent.com/u/57376114?s=64&v=4', 'community', '#6B50FF'],
         'gemini-cli'     => ['Gemini CLI', 'Google', 'https://geminicli.com/', 'https://geminicli.com/icon.png', 'legacy', '#1A73E8'],
     ];
 

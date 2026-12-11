@@ -73,6 +73,77 @@ class FaviconCacheTest extends Base
         $this->assertNull($this->cache(self::PNG.str_repeat('x', FaviconCache::MAX_BYTES))->get('amp'));
     }
 
+    public function testConcurrentColdRequestsShareOneFetch(): void
+    {
+        // The lock is re-checked after it is taken: a second cache whose fetch would fail still gets the first's icon.
+        $this->cache(self::PNG)->get('zed');
+        $this->assertSame(['body' => self::PNG, 'mime' => 'image/png'], $this->cache('<html>')->get('zed'));
+        $this->assertCount(1, $this->fetched);
+        $this->assertFileDoesNotExist($this->dir.'/zed.tmp');
+    }
+
+    public function testNoCacheDirMeansNoFetch(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'agents');
+        $c = new FaviconCache($this->container, $file.'/sub', function (string $url): string { $this->fetched[] = $url; return self::PNG; });
+        $this->assertNull($c->get('claude'));
+        $this->assertSame([], $this->fetched);
+        unlink($file);
+    }
+
+    public function testDownloadRefusesPlainHttp(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        FaviconCache::download($this->server().'/icon.png');
+    }
+
+    public function testDownloadFetchesAnImage(): void
+    {
+        $this->assertSame("\x89PNG\r\n\x1a\nok", FaviconCache::download($this->server().'/icon.png', false));
+    }
+
+    /**
+     * @dataProvider refusedPaths
+     */
+    #[DataProvider('refusedPaths')]
+    public function testDownloadRefuses(string $path, string $why): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessageMatches($why);
+        FaviconCache::download($this->server().$path, false);
+    }
+
+    public static function refusedPaths(): array
+    {
+        return [
+            'redirect is not followed'     => ['/redirect', '/HTTP 302/'],
+            'streamed body past the cap'   => ['/huge', '/larger than|maximum (allowed )?file size/i'],
+            'declared length past the cap' => ['/huge-declared', '/larger than|maximum (allowed )?file size/i'],
+            'not found'                    => ['/missing', '/HTTP 404/'],
+        ];
+    }
+
+    private static $server;
+    private static string $base = '';
+
+    private function server(): string
+    {
+        if (self::$server === null) {
+            $port = 18000 + random_int(0, 999);
+            self::$server = proc_open(
+                [PHP_BINARY, '-S', '127.0.0.1:'.$port, __DIR__.'/fixtures/favicon-server.php'],
+                [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
+                $pipes
+            );
+            self::$base = 'http://127.0.0.1:'.$port;
+            register_shutdown_function(fn () => proc_terminate(self::$server));
+            for ($i = 0; $i < 50 && ! @fsockopen('127.0.0.1', $port); $i++) {
+                usleep(100000);
+            }
+        }
+        return self::$base;
+    }
+
     /**
      * @dataProvider bodies
      */
