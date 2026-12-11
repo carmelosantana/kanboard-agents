@@ -1,4 +1,6 @@
 <div class="page-header"><h2><?= t('My Agents') ?></h2></div>
+<?= $this->asset->css('plugins/Agents/Assets/agents.css') ?>
+<?= $this->asset->js('plugins/Agents/Assets/agents.js') ?>
 
 <form method="post" action="<?= $this->url->href('AgentController', 'create', ['plugin' => 'Agents']) ?>" class="form-inline">
     <?= $this->form->csrf() ?>

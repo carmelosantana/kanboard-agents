@@ -1,0 +1,4 @@
+/* Agents: My Agents page only — harness icons, Disable button. */
+.agents-kind{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.agents-kind-icon{width:16px;height:16px;object-fit:contain;flex:none}
+.agents-disable{white-space:nowrap}

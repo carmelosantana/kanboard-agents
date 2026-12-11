@@ -16,7 +16,6 @@ class Plugin extends Base
         $this->hook->on('template:header:dropdown', ['template' => 'Agents:header/dropdown']);
         $this->hook->on('template:dashboard:sidebar', ['template' => 'Agents:dashboard/sidebar']);
         $this->hook->on('template:layout:css', ['template' => 'plugins/Agents/Assets/badge.css']);
-        $this->hook->on('template:layout:js', ['template' => 'plugins/Agents/Assets/agents.js']);
         $this->hook->on('template:project-permission:after-adduser', ['template' => 'Agents:project_permission/add_all']);
         $container = $this->container;
         $this->hook->on('template:layout:top', [
@@ -48,6 +47,6 @@ class Plugin extends Base
     public function getPluginName(): string        { return 'Agents'; }
     public function getPluginDescription(): string { return t('Provision API-only agent users that drive Kanboard via MCP, and see their work in progress.'); }
     public function getPluginAuthor(): string      { return 'Carmelo Santana'; }
-    public function getPluginVersion(): string     { return '0.6.0'; }
+    public function getPluginVersion(): string     { return '0.7.0'; }
     public function getCompatibleVersion(): string { return '>=1.2.47'; }
 }
