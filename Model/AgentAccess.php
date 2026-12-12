@@ -2,6 +2,7 @@
 namespace Kanboard\Plugin\Agents\Model;
 
 use Kanboard\Core\Base;
+use Kanboard\Core\Controller\AccessForbiddenException;
 use Kanboard\Core\Security\Role;
 use Kanboard\Model\ProjectModel;
 use Kanboard\Model\ProjectUserRoleModel;
@@ -196,28 +197,26 @@ class AgentAccess extends Base
         }
     }
 
+    /** Public routes that act as a user found by their token, without a session. */
+    const TOKEN_ROUTES = [['FeedController', 'user'], ['ICalendarController', 'user']];
+
     /**
-     * Web requests (app.bootstrap, before authorization). A signed-in agent (an adopted one can have a
-     * password) is synced on every request, and signed out if that fails, so it never acts on a grant that
-     * could not be checked. An owner's agents are synced at most once a minute, best effort.
+     * Web requests (app.bootstrap, before authentication and authorization). An agent acting on this
+     * request, signed in (an adopted agent can have a password) or through a user-token feed, is synced
+     * every time and the request is refused if that fails. An owner's agents are synced at most once a
+     * minute, best effort.
      */
     public function syncWebRequest(): void
     {
-        if (! $this->userSession->isLogged()) {
+        $userId = $this->userSession->isLogged() ? (int) $this->userSession->getId() : $this->tokenRouteUserId();
+        if ($userId === 0) {
             return;
         }
-        $userId = (int) $this->userSession->getId();
-        $roster = new AgentTable($this->container);
-        if ($roster->isAgent($userId)) {
-            try {
-                $this->reconcileAgent($userId);
-            } catch (\Throwable $e) {
-                $this->logger->error('Agents access sync failed, signing the agent out: '.$e->getMessage());
-                session_remove('user');
-            }
+        if ((new AgentTable($this->container))->isAgent($userId)) {
+            $this->syncAgentOrRefuse($userId);
             return;
         }
-        if (time() - (int) session_get('agents_access_sync') < 60) {
+        if (! $this->userSession->isLogged() || time() - (int) session_get('agents_access_sync') < 60) {
             return;
         }
         session_set('agents_access_sync', time());
@@ -226,6 +225,36 @@ class AgentAccess extends Base
         } catch (\Throwable $e) {
             $this->logger->error('Agents access sync: '.$e->getMessage());
         }
+    }
+
+    /** auth.success: a sign-in during this request (password, remember-me, any provider) syncs an agent before authorization. */
+    public function syncAfterSignIn(): void
+    {
+        if ($this->userSession->isLogged() && (new AgentTable($this->container))->isAgent((int) $this->userSession->getId())) {
+            $this->syncAgentOrRefuse((int) $this->userSession->getId());
+        }
+    }
+
+    /** Reconcile an agent; on failure sign it out and refuse this request (core answers 403). */
+    private function syncAgentOrRefuse(int $agentId): void
+    {
+        try {
+            $this->reconcileAgent($agentId);
+        } catch (\Throwable $e) {
+            $this->logger->error('Agents access sync failed, refusing the request: '.$e->getMessage());
+            session_remove('user');
+            throw new AccessForbiddenException(t('Agent project access could not be verified.'));
+        }
+    }
+
+    private function tokenRouteUserId(): int
+    {
+        if (! in_array([$this->router->getController(), $this->router->getAction()], self::TOKEN_ROUTES, true)) {
+            return 0;
+        }
+        $token = (string) $this->request->getStringParam('token');
+        $user = $token === '' ? null : $this->userModel->getByToken($token);
+        return (int) ($user['id'] ?? 0);
     }
 
     /** @return array{all:bool,role:string,projects:int,made:int} */

@@ -300,9 +300,44 @@ class AgentAccessTest extends Base
         $this->container['db']->getConnection()->exec('DROP TABLE agent_project_grants');
         $_SESSION['user'] = $this->container['userModel']->getById($this->agent);
 
-        $this->access()->syncWebRequest();
+        try {
+            $this->access()->syncWebRequest();
+            $this->fail('the request must be refused');
+        } catch (AccessForbiddenException $e) {
+        }
 
         $this->assertFalse($this->container['userSession']->isLogged());
+    }
+
+    public function testASignInDuringTheRequestSyncsTheAgentBeforeAuthorization(): void
+    {
+        // Remember-me signs in after app.bootstrap; auth.success must still sync.
+        $p = $this->project('A', $this->owner);
+        $this->access()->set($this->agent, true, Role::PROJECT_MEMBER);
+        $this->container['userModel']->disable($this->owner);
+        $this->container->register(new \Kanboard\ServiceProvider\ApiProvider());
+        (new \Kanboard\Plugin\Agents\Plugin($this->container))->initialize();
+        $_SESSION['user'] = $this->container['userModel']->getById($this->agent);
+
+        $this->container['dispatcher']->dispatch(new \Kanboard\Event\AuthSuccessEvent('RememberMe'), 'auth.success');
+
+        $this->assertSame('', $this->role($p, $this->agent));
+    }
+
+    public function testAUserTokenFeedSyncsTheAgentItActsAs(): void
+    {
+        $p = $this->project('A', $this->owner);
+        $this->access()->set($this->agent, true, Role::PROJECT_MEMBER);
+        $this->container['userModel']->disable($this->owner);
+        $this->container['db']->table('users')->eq('id', $this->agent)->update(['token' => 'feedtoken123']);
+        unset($_SESSION['user']);
+        $this->container['request'] = new Request($this->container, ['REQUEST_METHOD' => 'GET'],
+            ['controller' => 'FeedController', 'action' => 'user', 'token' => 'feedtoken123'], [], [], []);
+        $this->container['router']->dispatch();
+
+        $this->access()->syncWebRequest();
+
+        $this->assertSame('', $this->role($p, $this->agent));
     }
 
     public function testApiMiddlewareRefusesTheCallWhenTheSyncFails(): void

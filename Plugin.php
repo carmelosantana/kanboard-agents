@@ -63,6 +63,10 @@ class Plugin extends Base
         $this->on('app.bootstrap', function ($c) {
             (new AgentAccess($c))->syncWebRequest();
         });
+        // Remember-me and other sign-ins happen after app.bootstrap but before authorization.
+        $this->on('auth.success', function ($c) {
+            (new AgentAccess($c))->syncAfterSignIn();
+        });
         $this->api->getMiddlewareHandler()->withMiddleware(new AgentAccessMiddleware($this->container));
 
         // Routes: bare controller name + 'Agents' as the 4th arg.
