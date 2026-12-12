@@ -10,7 +10,7 @@ class PluginVersionTest extends Base
     public function testVersionIsAlignedAt050(): void
     {
         $json = json_decode(file_get_contents(__DIR__.'/../plugin.json'), true);
-        $this->assertSame('0.7.1', $json['version']);
+        $this->assertSame('0.8.0', $json['version']);
         $this->assertSame($json['version'], (new Plugin($this->container))->getPluginVersion());
     }
 }
