@@ -8,7 +8,6 @@ use Kanboard\Plugin\Agents\Api\AgentAccessMiddleware;
 use Kanboard\Plugin\Agents\Api\AgentsRosterProcedure;
 use Kanboard\Plugin\Agents\Api\AgentsWipProcedure;
 use Kanboard\Plugin\Agents\Model\AgentAccess;
-use Kanboard\Plugin\Agents\Model\AgentTable;
 use Kanboard\Plugin\Agents\Model\WipView;
 
 class Plugin extends Base
@@ -38,22 +37,19 @@ class Plugin extends Base
         ]);
 
         // Project access: agent-made projects get an icon and their own dashboard section.
+        // Only the agent's owner and admins see which projects an agent made.
         $this->hook->on('template:dashboard:project:before-title', [
             'template' => 'Agents:project/agent_icon',
             'callable' => function ($project = []) use ($container) {
-                static $agents = null;
-                if ($agents === null) {
-                    $agents = [];
-                    foreach ((new AgentTable($container))->getAll() as $row) {
-                        $agents[(int) $row['agent_user_id']] = $row['kind'];
-                    }
-                }
-                $ownerId = (int) ($project['owner_id'] ?? 0);
-                if (! isset($agents[$ownerId])) {
+                static $made = null;
+                $session = $container['userSession'];
+                if (! $session->isLogged()) {
                     return ['made_by' => null];
                 }
-                $user = $container['userModel']->getById($ownerId);
-                return ['made_by' => ['username' => $user['username'] ?? '', 'kind' => $agents[$ownerId]]];
+                $made ??= (new AgentAccess($container))->madeIndex();
+                $m = $made[(int) ($project['id'] ?? 0)] ?? null;
+                $visible = $m !== null && ($session->isAdmin() || $m['owner_user_id'] === (int) $session->getId());
+                return ['made_by' => $visible ? $m : null];
             },
         ]);
         $this->hook->on('template:dashboard:show:before-filter-box', [

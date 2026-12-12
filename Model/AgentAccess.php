@@ -11,15 +11,23 @@ use Kanboard\Model\UserModel;
  * Project access for agents.
  *
  * "All my projects": the agent mirrors its owner's projects with one role, never above the owner's
- * own role on a project. Every row the switch adds is recorded in agent_project_grants, so turning
- * it off (or the owner losing a project) removes exactly those rows; shares made by hand are never
- * touched, and a granted row whose role was changed by hand stops being managed.
+ * own role on a project, and only while both the agent and its owner are active. Every row the
+ * switch adds is recorded in agent_project_grants, so turning it off (or the owner losing a project)
+ * removes exactly those rows; shares made by hand are never touched, and a granted row whose role was
+ * changed by hand stops being managed. Each agent is reconciled in one transaction, and any failed
+ * write rolls the whole pass back and throws.
  *
- * Projects an agent makes (projects.owner_id = agent) always give its owner Manager.
+ * Projects an agent makes give its owner Manager. "Made" is agent_made_projects, written once when
+ * the agent's createProject call returns; projects.owner_id is never trusted for this, since any
+ * project manager can change it.
  */
 class AgentAccess extends Base
 {
     const GRANTS = 'agent_project_grants';
+    const MADE = 'agent_made_projects';
+
+    /** JSON-RPC procedures through which an agent creates a project. */
+    const CREATE_PROCEDURES = ['createProject', 'createMyPrivateProject'];
 
     /** Assignable roles, lowest first. */
     const RANK = [Role::PROJECT_VIEWER => 1, Role::PROJECT_MEMBER => 2, Role::PROJECT_MANAGER => 3];
@@ -34,7 +42,7 @@ class AgentAccess extends Base
     }
 
     /**
-     * Turn "All my projects" on or off for an agent and apply it now.
+     * Turn "All my projects" on or off for an agent and apply it now, in one transaction.
      *
      * @return array|null the agent's summary(), or null for an unknown role or a user that is not an agent
      */
@@ -43,71 +51,115 @@ class AgentAccess extends Base
         if (! isset(self::RANK[$role]) || (new AgentTable($this->container))->getByAgent($agentId) === null) {
             return null;
         }
-        $this->db->table(AgentTable::TABLE)->eq('agent_user_id', $agentId)->update([
-            'all_projects'      => $all ? 1 : 0,
-            'all_projects_role' => $role,
-        ]);
-        $this->reconcileAgent($agentId);
+        $this->atomically(function () use ($agentId, $all, $role) {
+            $ok = $this->db->table(AgentTable::TABLE)->eq('agent_user_id', $agentId)->update([
+                'all_projects'      => $all ? 1 : 0,
+                'all_projects_role' => $role,
+            ]);
+            self::must($ok, 'save the switch');
+            $this->reconcileAgent($agentId);
+        });
         return $this->summary($agentId);
     }
 
-    /** Bring one agent's switch-granted rows in line with its owner's projects. */
+    /** Bring one agent's switch-granted rows in line with its owner's projects. Throws if any write fails. */
     public function reconcileAgent(int $agentId): void
     {
         $row = (new AgentTable($this->container))->getByAgent($agentId);
         if ($row === null) {
             return;
         }
+        $ownerId = (int) $row['owner_user_id'];
 
         $desired = [];
-        $agent = $this->userModel->getById($agentId);
-        if ((int) ($row['all_projects'] ?? 0) === 1 && (int) ($agent['is_active'] ?? 0) === 1) {
+        if ((int) ($row['all_projects'] ?? 0) === 1 && $this->isActive($agentId) && $this->isActive($ownerId)) {
             $want = isset(self::RANK[$row['all_projects_role'] ?? '']) ? $row['all_projects_role'] : Role::PROJECT_MEMBER;
-            foreach ($this->ownerRoles((int) $row['owner_user_id']) as $projectId => $ownerRole) {
+            foreach ($this->ownerRoles($ownerId) as $projectId => $ownerRole) {
                 $desired[$projectId] = self::lower($want, $ownerRole);
             }
         }
 
-        $grants = $this->db->hashtable(self::GRANTS)->eq('agent_user_id', $agentId)->getAll('project_id', 'role');
-        $direct = $this->db->hashtable(ProjectUserRoleModel::TABLE)->eq('user_id', $agentId)->getAll('project_id', 'role');
-        $roles = $this->projectUserRoleModel;
+        $this->atomically(function () use ($agentId, $desired) {
+            $grants = $this->db->hashtable(self::GRANTS)->eq('agent_user_id', $agentId)->getAll('project_id', 'role');
+            $direct = $this->db->hashtable(ProjectUserRoleModel::TABLE)->eq('user_id', $agentId)->getAll('project_id', 'role');
+            $roles = $this->projectUserRoleModel;
 
-        foreach ($desired as $projectId => $role) {
-            $granted = $grants[$projectId] ?? null;
-            $current = $direct[$projectId] ?? null;
-            if ($granted === null) {
-                if ($current === null && $roles->addUser($projectId, $agentId, $role)) {
-                    $this->db->table(self::GRANTS)->insert([
-                        'agent_user_id' => $agentId, 'project_id' => $projectId, 'role' => $role, 'created_at' => time(),
-                    ]);
+            foreach ($desired as $projectId => $role) {
+                $granted = $grants[$projectId] ?? null;
+                $current = $direct[$projectId] ?? null;
+                if ($granted === null) {
+                    if ($current === null) { // a hand-made share (current !== null) stays as it is
+                        self::must($roles->addUser($projectId, $agentId, $role), 'add the agent to a project');
+                        self::must($this->db->table(self::GRANTS)->insert([
+                            'agent_user_id' => $agentId, 'project_id' => $projectId, 'role' => $role, 'created_at' => time(),
+                        ]), 'record a grant');
+                    }
+                    continue;
                 }
-                continue; // a hand-made share stays as it is
+                if ($current === null) {
+                    self::must($roles->addUser($projectId, $agentId, $role), 'restore a granted role');
+                } elseif ($current !== $granted) {
+                    $this->forget($agentId, $projectId); // changed by hand: no longer ours
+                    continue;
+                } elseif ($current !== $role) {
+                    self::must($roles->changeUserRole($projectId, $agentId, $role), 'change a granted role');
+                }
+                if ($granted !== $role) {
+                    self::must($this->grant($agentId, $projectId)->update(['role' => $role]), 'update a grant');
+                }
             }
-            if ($current === null) {
-                $roles->addUser($projectId, $agentId, $role);
-            } elseif ($current !== $granted) {
-                $this->forget($agentId, $projectId); // changed by hand: no longer ours
-                continue;
-            } elseif ($current !== $role) {
-                $roles->changeUserRole($projectId, $agentId, $role);
-            }
-            if ($granted !== $role) {
-                $this->grant($agentId, $projectId)->update(['role' => $role]);
-            }
-        }
 
-        foreach ($grants as $projectId => $granted) {
-            if (isset($desired[$projectId])) {
-                continue;
+            foreach ($grants as $projectId => $granted) {
+                if (isset($desired[$projectId])) {
+                    continue;
+                }
+                if (($direct[$projectId] ?? null) === $granted) {
+                    self::must($roles->removeUser($projectId, $agentId), 'remove a granted role');
+                }
+                $this->forget($agentId, (int) $projectId);
             }
-            if (($direct[$projectId] ?? null) === $granted) {
-                $roles->removeUser($projectId, $agentId);
-            }
-            $this->forget($agentId, (int) $projectId);
-        }
+        });
     }
 
-    /** Give the owner Manager on every project the agent made where the owner has no role yet. Returns how many. */
+    /** The highest project id now: taken before an agent's create call, so recordCreated() sees only what it made. */
+    public function lastProjectId(): int
+    {
+        return (int) $this->db->table(ProjectModel::TABLE)->desc('id')->findOneColumn('id');
+    }
+
+    /**
+     * After an agent's create call: record each project it made (id above $afterId, owned by the agent, the agent
+     * its Manager) against its owner at that moment. Returns how many were recorded.
+     */
+    public function recordCreated(int $agentId, int $afterId): int
+    {
+        $row = (new AgentTable($this->container))->getByAgent($agentId);
+        if ($row === null) {
+            return 0;
+        }
+        $made = 0;
+        $ids = $this->db->table(ProjectModel::TABLE)->gt('id', $afterId)->eq('owner_id', $agentId)->findAllByColumn('id');
+        foreach ($ids as $projectId) {
+            $projectId = (int) $projectId;
+            if ($this->db->table(ProjectUserRoleModel::TABLE)->eq('project_id', $projectId)->eq('user_id', $agentId)
+                    ->findOneColumn('role') !== Role::PROJECT_MANAGER
+                || $this->db->table(self::MADE)->eq('project_id', $projectId)->exists()) {
+                continue;
+            }
+            if ($this->db->table(self::MADE)->insert([
+                'project_id' => $projectId, 'agent_user_id' => $agentId,
+                'owner_user_id' => (int) $row['owner_user_id'], 'created_at' => time(),
+            ])) {
+                $made++;
+            }
+        }
+        return $made;
+    }
+
+    /**
+     * Give the owner Manager on every project the agent made for them where they have no role yet.
+     * Only while the agent still belongs to that owner and the owner is active. Returns how many.
+     */
     public function ensureOwnerOnAgentProjects(int $agentId): int
     {
         $row = (new AgentTable($this->container))->getByAgent($agentId);
@@ -115,8 +167,12 @@ class AgentAccess extends Base
             return 0;
         }
         $ownerId = (int) $row['owner_user_id'];
+        if (! $this->isActive($ownerId)) {
+            return 0;
+        }
         $added = 0;
-        foreach ($this->db->table(ProjectModel::TABLE)->eq('owner_id', $agentId)->findAllByColumn('id') as $projectId) {
+        $ids = $this->db->table(self::MADE)->eq('agent_user_id', $agentId)->eq('owner_user_id', $ownerId)->findAllByColumn('project_id');
+        foreach ($ids as $projectId) {
             if ($this->projectUserRoleModel->getUserRole((int) $projectId, $ownerId) === ''
                 && $this->projectUserRoleModel->addUser((int) $projectId, $ownerId, Role::PROJECT_MANAGER)) {
                 $added++;
@@ -142,31 +198,53 @@ class AgentAccess extends Base
             'all'      => (int) ($row['all_projects'] ?? 0) === 1,
             'role'     => isset(self::RANK[$row['all_projects_role'] ?? '']) ? $row['all_projects_role'] : Role::PROJECT_MEMBER,
             'projects' => count($this->projectUserRoleModel->getProjectsByUser($agentId)),
-            'made'     => $this->db->table(ProjectModel::TABLE)->eq('owner_id', $agentId)->count(),
+            'made'     => $this->db->table(self::MADE)->eq('agent_user_id', $agentId)->count(),
         ];
     }
 
-    /** Projects made by any of the owner's agents, newest first, with the agent's username and kind. */
+    /**
+     * Projects the owner's agents made for them and that the owner can reach, newest first,
+     * with the agent's username and kind.
+     */
     public function madeByAgentsOf(int $ownerId): array
     {
         $agents = [];
         foreach ((new AgentTable($this->container))->getByOwner($ownerId) as $row) {
             $agents[(int) $row['agent_user_id']] = $row['kind'];
         }
-        if ($agents === []) {
+        $reachable = $this->projectUserRoleModel->getProjectsByUser($ownerId);
+        if ($agents === [] || $reachable === []) {
             return [];
         }
-        $rows = $this->db->table(ProjectModel::TABLE)
+        $rows = $this->db->table(self::MADE)
             ->columns(ProjectModel::TABLE.'.id', ProjectModel::TABLE.'.name', ProjectModel::TABLE.'.is_private',
-                ProjectModel::TABLE.'.is_active', ProjectModel::TABLE.'.owner_id', UserModel::TABLE.'.username AS agent_username')
-            ->join(UserModel::TABLE, 'id', 'owner_id')
-            ->in(ProjectModel::TABLE.'.owner_id', array_keys($agents))
+                ProjectModel::TABLE.'.is_active', self::MADE.'.agent_user_id', UserModel::TABLE.'.username AS agent_username')
+            ->join(ProjectModel::TABLE, 'id', 'project_id')
+            ->join(UserModel::TABLE, 'id', 'agent_user_id')
+            ->eq(self::MADE.'.owner_user_id', $ownerId)
+            ->in(self::MADE.'.agent_user_id', array_keys($agents))
+            ->in(self::MADE.'.project_id', array_keys($reachable))
             ->desc(ProjectModel::TABLE.'.id')
             ->findAll();
         foreach ($rows as &$r) {
-            $r['kind'] = $agents[(int) $r['owner_id']];
+            $r['kind'] = $agents[(int) $r['agent_user_id']];
         }
         return $rows;
+    }
+
+    /** project id => [agent username, kind, owner id] for every recorded agent-made project (for the title icon). */
+    public function madeIndex(): array
+    {
+        $index = [];
+        $rows = $this->db->table(self::MADE)
+            ->columns(self::MADE.'.project_id', self::MADE.'.owner_user_id', UserModel::TABLE.'.username', AgentTable::TABLE.'.kind')
+            ->join(UserModel::TABLE, 'id', 'agent_user_id')
+            ->join(AgentTable::TABLE, 'agent_user_id', 'agent_user_id')
+            ->findAll();
+        foreach ($rows as $r) {
+            $index[(int) $r['project_id']] = ['username' => $r['username'], 'kind' => $r['kind'], 'owner_user_id' => (int) $r['owner_user_id']];
+        }
+        return $index;
     }
 
     /** project id => the owner's role there (direct, else through a group). */
@@ -181,6 +259,35 @@ class AgentAccess extends Base
         return array_filter($roles, fn ($r) => isset(self::RANK[$r]));
     }
 
+    private function isActive(int $userId): bool
+    {
+        $user = $this->userModel->getById($userId);
+        return ! empty($user) && (int) $user['is_active'] === 1;
+    }
+
+    /** Run $fn in a transaction this call owns (or the caller's, left for the caller to commit); roll back and rethrow on failure. */
+    private function atomically(callable $fn): void
+    {
+        $owned = ! $this->db->getConnection()->inTransaction();
+        $this->db->startTransaction();
+        try {
+            $fn();
+            if ($owned) {
+                $this->db->closeTransaction();
+            }
+        } catch (\Throwable $e) {
+            $this->db->cancelTransaction();
+            throw $e;
+        }
+    }
+
+    private static function must($ok, string $what): void
+    {
+        if ($ok === false || $ok === null || $ok === 0) {
+            throw new \RuntimeException('Agents access: could not '.$what);
+        }
+    }
+
     private static function lower(string $a, string $b): string
     {
         return self::RANK[$a] <= self::RANK[$b] ? $a : $b;
@@ -193,6 +300,6 @@ class AgentAccess extends Base
 
     private function forget(int $agentId, int $projectId): void
     {
-        $this->grant($agentId, $projectId)->remove();
+        self::must($this->grant($agentId, $projectId)->remove(), 'drop a grant');
     }
 }

@@ -125,12 +125,14 @@ if ($mode === 'access') {
     $mine = $pm->create(['name' => 'acc mine'], $owner, true);
     $viewer = $pm->create(['name' => 'acc viewer']);
     $pur->addUser($viewer, $owner, Role::PROJECT_VIEWER);
-    $made = $pm->create(['name' => 'acc made', 'is_private' => 1], $agent, true);
     $access = new \Kanboard\Plugin\Agents\Model\AgentAccess($c);
+    $before = $access->lastProjectId();
+    $made = $pm->create(['name' => 'acc made', 'is_private' => 1], $agent, true);
+    $recorded = $access->recordCreated($agent, $before);
     $on = $access->set($agent, true, Role::PROJECT_MANAGER);
     $ensured = $access->ensureOwnerOnAgentProjects($agent);
     $got = [
-        'version' => $ver, 'on' => $on, 'ensured' => $ensured,
+        'version' => $ver, 'on' => $on, 'recorded' => $recorded, 'ensured' => $ensured,
         'mine' => $pur->getUserRole($mine, $agent), 'viewer' => $pur->getUserRole($viewer, $agent),
         'owner_on_made' => $pur->getUserRole($made, $owner),
         'made_list' => array_column($access->madeByAgentsOf($owner), 'name'),
@@ -138,7 +140,10 @@ if ($mode === 'access') {
     $off = $access->set($agent, false, Role::PROJECT_MEMBER);
     $got['after_off'] = [$pur->getUserRole($mine, $agent), $pur->getUserRole($viewer, $agent), $pur->getUserRole($made, $agent)];
     echo json_encode($got), "\n";
-    if ($ver !== 4 || $ensured !== 1 || $got['mine'] !== Role::PROJECT_MANAGER || $got['viewer'] !== Role::PROJECT_VIEWER
+    // Deleting a project drops its grant and its made-by record (foreign keys, ON DELETE CASCADE).
+    $pm->remove($made);
+    $got['made_after_delete'] = $c['db']->table('agent_made_projects')->eq('project_id', $made)->count();
+    if ($ver !== 4 || $recorded !== 1 || $ensured !== 1 || $got['made_after_delete'] !== 0 || $got['mine'] !== Role::PROJECT_MANAGER || $got['viewer'] !== Role::PROJECT_VIEWER
         || $got['owner_on_made'] !== Role::PROJECT_MANAGER || $got['made_list'] !== ['acc made']
         || $got['after_off'] !== ['', '', Role::PROJECT_MANAGER] || $off['all'] !== false) {
         probe_fail('access', $got);

@@ -122,11 +122,15 @@ My Agents → **Projects** column: flip **All my projects** and pick **Viewer**,
 those you reach through a group — and every one you join later, with the chosen role capped at
 your own role on each project. Flip it off and exactly the access the switch gave is removed;
 projects shared with the agent by hand stay, and so does a granted role someone changed by hand.
-The line under the switch says what the agent can reach and how many projects that is.
+The line under the switch says what the agent can reach and how many projects that is. Access
+follows you: if your account is disabled, the switch's access is removed too. An agent's API call
+is refused if its access can't be checked first.
 
 Projects an agent makes always give you (its owner) Manager, immediately after the call that
-made them. They are listed under **Made by your agents** on your dashboard and carry the agent's
-harness icon in project lists.
+made them. Agents records which agent made a project when it is created, so changing a
+project's owner later never makes it agent-made. They are listed under **Made by your agents** on
+your dashboard and carry the agent's harness icon in project lists, which only you and admins see.
+Projects agents made before 0.8.0 aren't recorded; share those by hand.
 
 ### Add all agents to a project
 

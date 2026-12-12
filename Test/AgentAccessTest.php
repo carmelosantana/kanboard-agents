@@ -159,10 +159,20 @@ class AgentAccessTest extends Base
         $this->assertNull($this->access()->set($this->owner, true, Role::PROJECT_MEMBER));
     }
 
+    /** A project the agent creates through the API, recorded as the middleware does after the call. */
+    private function made(string $name, int $private = 0, int $agent = 0): int
+    {
+        $agent = $agent ?: $this->agent;
+        $before = $this->access()->lastProjectId();
+        $id = (int) $this->container['projectModel']->create(['name' => $name, 'is_private' => $private], $agent, true);
+        $this->access()->recordCreated($agent, $before);
+        return $id;
+    }
+
     public function testTheOwnerGetsManagerOnProjectsTheAgentMakes(): void
     {
-        $made = $this->project('Agent board', $this->agent, Role::PROJECT_MANAGER, $this->agent, 1);
-        $viewerHere = $this->project('Agent board 2', $this->agent, Role::PROJECT_MANAGER, $this->agent);
+        $made = $this->made('Agent board', 1);
+        $viewerHere = $this->made('Agent board 2');
         $this->container['projectUserRoleModel']->addUser($viewerHere, $this->owner, Role::PROJECT_VIEWER);
 
         $this->assertSame(1, $this->access()->ensureOwnerOnAgentProjects($this->agent));
@@ -171,20 +181,119 @@ class AgentAccessTest extends Base
         $this->assertSame(Role::PROJECT_VIEWER, $this->role($viewerHere, $this->owner), 'an existing role is kept');
     }
 
-    public function testMadeByAgentsListsOnlyThisOwnersAgentProjects(): void
+    public function testSettingOwnerIdToTheAgentDoesNotMakeItAgentMade(): void
     {
-        $mine = $this->project('Agent board', $this->agent, Role::PROJECT_MANAGER, $this->agent);
+        // A third party's project the agent manages: pointing owner_id at the agent must not pull the owner in.
+        $theirs = $this->project('Someone else', $this->agent, Role::PROJECT_MANAGER);
+        $before = $this->access()->lastProjectId();
+        $this->container['projectModel']->update(['id' => $theirs, 'owner_id' => $this->agent]);
+        $this->access()->recordCreated($this->agent, $before);
+
+        $this->assertSame(0, $this->access()->ensureOwnerOnAgentProjects($this->agent));
+        $this->assertSame('', $this->role($theirs, $this->owner));
+        $this->assertSame([], $this->access()->madeByAgentsOf($this->owner));
+    }
+
+    public function testAProjectCreatedForTheAgentBySomeoneElseIsNotAgentMade(): void
+    {
+        // createProject(owner_id = agent) by another user still lands above $before, but the agent made nothing.
+        $before = $this->access()->lastProjectId();
+        $this->container['projectModel']->create(['name' => 'Gifted'], $this->agent, false);
+
+        $this->assertSame(0, $this->access()->recordCreated($this->agent, $before));
+    }
+
+    public function testADisabledOwnerTakesTheAgentsGrantsAndMadeProjectsWithThem(): void
+    {
+        $p = $this->project('A', $this->owner);
+        $this->access()->set($this->agent, true, Role::PROJECT_MEMBER);
+        $this->container['userModel']->disable($this->owner);
+
+        $this->access()->reconcileAgent($this->agent);
+        $made = $this->made('After disable');
+
+        $this->assertSame('', $this->role($p, $this->agent));
+        $this->assertSame(0, $this->access()->ensureOwnerOnAgentProjects($this->agent));
+        $this->assertSame('', $this->role($made, $this->owner));
+    }
+
+    public function testAFailedWriteRollsTheWholePassBack(): void
+    {
+        $a = $this->project('A', $this->owner);
+        $b = $this->project('B', $this->owner);
+        $this->container['db']->getConnection()->exec(
+            "CREATE TRIGGER no_second_grant BEFORE INSERT ON agent_project_grants WHEN NEW.project_id = $b
+             BEGIN SELECT RAISE(ABORT, 'refused'); END"
+        );
+
+        try {
+            $this->access()->set($this->agent, true, Role::PROJECT_MEMBER);
+            $this->fail('a failed write must throw');
+        } catch (\RuntimeException $e) {
+        }
+
+        $this->assertSame('', $this->role($a, $this->agent), 'no untracked role left behind');
+        $this->assertSame('', $this->role($b, $this->agent));
+        $this->assertFalse($this->access()->summary($this->agent)['all'], 'the switch itself rolled back');
+    }
+
+    public function testDeletingAProjectDropsItsGrantAndRecord(): void
+    {
+        $p = $this->project('A', $this->owner);
+        $made = $this->made('Made');
+        $this->access()->set($this->agent, true, Role::PROJECT_MEMBER);
+
+        $this->container['projectModel']->remove($p);
+        $this->container['projectModel']->remove($made);
+
+        $db = $this->container['db'];
+        $this->assertSame(0, $db->table(AgentAccess::GRANTS)->count());
+        $this->assertSame(0, $db->table(AgentAccess::MADE)->count());
+    }
+
+    public function testMadeByAgentsListsOnlyThisOwnersReachableAgentProjects(): void
+    {
+        $mine = $this->made('Agent board');
         $otherOwner = $this->user('someone');
         $otherAgent = $this->user('someone.codex');
         (new AgentTable($this->container))->insert($otherOwner, $otherAgent, 'codex');
-        $this->project('Their board', $otherAgent, Role::PROJECT_MANAGER, $otherAgent);
+        $this->made('Their board', 0, $otherAgent);
         $this->project('Human board', $this->owner, Role::PROJECT_MANAGER, $this->owner);
 
+        $this->assertSame([], $this->access()->madeByAgentsOf($this->owner), 'not listed before the owner can reach it');
+        $this->access()->ensureOwnerOnAgentProjects($this->agent);
         $rows = $this->access()->madeByAgentsOf($this->owner);
 
         $this->assertSame([$mine], array_map(fn ($r) => (int) $r['id'], $rows));
         $this->assertSame('carmelo.claude', $rows[0]['agent_username']);
         $this->assertSame(1, $this->access()->summary($this->agent)['made']);
+    }
+
+    public function testApiMiddlewareRefusesTheCallWhenTheSyncFails(): void
+    {
+        $this->access()->set($this->agent, true, Role::PROJECT_MEMBER);
+        $this->container['db']->getConnection()->exec('DROP TABLE agent_project_grants');
+        $_SESSION['user'] = $this->container['userModel']->getById($this->agent);
+        $m = new AgentAccessMiddleware($this->container);
+        $m->defer = function (callable $fn) {};
+
+        $this->expectException(\JsonRPC\Exception\AccessDeniedException::class);
+        $m->execute('carmelo.claude', 'token', 'getMyProjects');
+    }
+
+    public function testTheTitleIconShowsOnlyToTheOwnerAndAdmins(): void
+    {
+        $made = $this->made('Agent board');
+        $this->container->register(new \Kanboard\ServiceProvider\ApiProvider());
+        (new \Kanboard\Plugin\Agents\Plugin($this->container))->initialize();
+        $render = function (int $userId) use ($made) {
+            $_SESSION['user'] = $this->container['userModel']->getById($userId);
+            return $this->container['helper']->hook->render('template:dashboard:project:before-title', ['project' => ['id' => $made]]);
+        };
+
+        $this->assertStringContainsString('Made by carmelo.claude', $render($this->owner));
+        $this->assertStringContainsString('Made by carmelo.claude', $render(1));
+        $this->assertStringNotContainsString('agents-made', $render($this->user('bystander')));
     }
 
     public function testApiMiddlewareSyncsAnAgentNowAndItsProjectsAfterTheCall(): void
@@ -200,7 +309,7 @@ class AgentAccessTest extends Base
         $m->execute('carmelo.claude', 'token', 'createProject');
 
         $this->assertSame(Role::PROJECT_MEMBER, $this->role($p, $this->agent), 'synced before the procedure runs');
-        $made = $this->project('Made by API', $this->agent, Role::PROJECT_MANAGER, $this->agent);
+        $made = (int) $this->container['projectModel']->create(['name' => 'Made by API'], $this->agent, true);
         $this->assertCount(1, $deferred);
         $deferred[0]();
         $this->assertSame(Role::PROJECT_MANAGER, $this->role($made, $this->owner), 'owner has it right after the call');
@@ -289,7 +398,8 @@ class AgentAccessTest extends Base
 
     public function testDashboardSectionListsAgentMadeProjects(): void
     {
-        $this->project('Agent board', $this->agent, Role::PROJECT_MANAGER, $this->agent);
+        $this->made('Agent board');
+        $this->access()->ensureOwnerOnAgentProjects($this->agent);
 
         $html = $this->container['template']->render('Agents:dashboard/agent_projects', [
             'agent_projects' => $this->access()->madeByAgentsOf($this->owner),

@@ -30,11 +30,19 @@ function version_4($pdo)
 {
     $pdo->exec("ALTER TABLE agents ADD COLUMN all_projects INTEGER NOT NULL DEFAULT 0");
     $pdo->exec("ALTER TABLE agents ADD COLUMN all_projects_role VARCHAR(25) NOT NULL DEFAULT 'project-member'");
+    // Rows the "All my projects" switch added; gone with their project or user.
     $pdo->exec('CREATE TABLE IF NOT EXISTS agent_project_grants (
-        "agent_user_id" INTEGER NOT NULL,
-        "project_id" INTEGER NOT NULL,
+        "agent_user_id" INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        "project_id" INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
         "role" VARCHAR(25) NOT NULL,
         "created_at" INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY ("agent_user_id", "project_id")
+    )');
+    // Which agent created a project, and for which owner, written once at creation (projects.owner_id is editable).
+    $pdo->exec('CREATE TABLE IF NOT EXISTS agent_made_projects (
+        "project_id" INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+        "agent_user_id" INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        "owner_user_id" INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        "created_at" INTEGER NOT NULL DEFAULT 0
     )');
 }
