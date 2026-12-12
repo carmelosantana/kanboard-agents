@@ -324,20 +324,36 @@ class AgentAccessTest extends Base
         $this->assertSame('', $this->role($p, $this->agent));
     }
 
-    public function testAUserTokenFeedSyncsTheAgentItActsAs(): void
+    /** @dataProvider tokenRoutes */
+    #[\PHPUnit\Framework\Attributes\DataProvider('tokenRoutes')]
+    public function testAUserTokenRouteSyncsTheTokensAgentEvenWithAnotherSession(string $controller, bool $bystanderSession): void
     {
         $p = $this->project('A', $this->owner);
         $this->access()->set($this->agent, true, Role::PROJECT_MEMBER);
         $this->container['userModel']->disable($this->owner);
         $this->container['db']->table('users')->eq('id', $this->agent)->update(['token' => 'feedtoken123']);
-        unset($_SESSION['user']);
+        if ($bystanderSession) {
+            $_SESSION['user'] = $this->container['userModel']->getById($this->user('bystander'));
+        } else {
+            unset($_SESSION['user']);
+        }
         $this->container['request'] = new Request($this->container, ['REQUEST_METHOD' => 'GET'],
-            ['controller' => 'FeedController', 'action' => 'user', 'token' => 'feedtoken123'], [], [], []);
+            ['controller' => $controller, 'action' => 'user', 'token' => 'feedtoken123'], [], [], []);
         $this->container['router']->dispatch();
 
         $this->access()->syncWebRequest();
 
         $this->assertSame('', $this->role($p, $this->agent));
+    }
+
+    public static function tokenRoutes(): array
+    {
+        return [
+            'rss, no session'        => ['FeedController', false],
+            'rss, bystander session' => ['FeedController', true],
+            'ics, no session'        => ['ICalendarController', false],
+            'ics, bystander session' => ['ICalendarController', true],
+        ];
     }
 
     public function testApiMiddlewareRefusesTheCallWhenTheSyncFails(): void

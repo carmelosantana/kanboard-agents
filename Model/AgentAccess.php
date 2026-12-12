@@ -208,15 +208,23 @@ class AgentAccess extends Base
      */
     public function syncWebRequest(): void
     {
-        $userId = $this->userSession->isLogged() ? (int) $this->userSession->getId() : $this->tokenRouteUserId();
-        if ($userId === 0) {
+        // A user-token route acts as the token's user, whatever session the browser also sends.
+        if ($this->isTokenRoute()) {
+            $userId = $this->tokenRouteUserId();
+            if ($userId !== 0 && (new AgentTable($this->container))->isAgent($userId)) {
+                $this->syncAgentOrRefuse($userId);
+            }
             return;
         }
+        if (! $this->userSession->isLogged()) {
+            return;
+        }
+        $userId = (int) $this->userSession->getId();
         if ((new AgentTable($this->container))->isAgent($userId)) {
             $this->syncAgentOrRefuse($userId);
             return;
         }
-        if (! $this->userSession->isLogged() || time() - (int) session_get('agents_access_sync') < 60) {
+        if (time() - (int) session_get('agents_access_sync') < 60) {
             return;
         }
         session_set('agents_access_sync', time());
@@ -247,11 +255,13 @@ class AgentAccess extends Base
         }
     }
 
+    private function isTokenRoute(): bool
+    {
+        return in_array([$this->router->getController(), $this->router->getAction()], self::TOKEN_ROUTES, true);
+    }
+
     private function tokenRouteUserId(): int
     {
-        if (! in_array([$this->router->getController(), $this->router->getAction()], self::TOKEN_ROUTES, true)) {
-            return 0;
-        }
         $token = (string) $this->request->getStringParam('token');
         $user = $token === '' ? null : $this->userModel->getByToken($token);
         return (int) ($user['id'] ?? 0);
