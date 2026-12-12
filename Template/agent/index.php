@@ -37,12 +37,13 @@
 
 <div class="agents-table">
 <table class="table-striped">
-    <tr><th><?= t('Agent') ?></th><th><?= t('Kind') ?></th><?= $is_admin ? '<th>'.t('Owner').'</th>' : '' ?><th><?= t('Status') ?></th><th><?= t('Actions') ?></th></tr>
+    <tr><th><?= t('Agent') ?></th><th><?= t('Kind') ?></th><?= $is_admin ? '<th>'.t('Owner').'</th>' : '' ?><th><?= t('Projects') ?></th><th><?= t('Status') ?></th><th><?= t('Actions') ?></th></tr>
     <?php foreach ($agents as $a): ?>
     <tr>
         <td><?= $this->text->e($a['username']) ?></td>
         <td><?= $this->render('Agents:agent/kind', ['kind' => $a['kind']]) ?></td>
         <?php if ($is_admin): ?><td><?= $this->text->e((string) ($users[$a['owner_user_id']] ?? '#'.(int) $a['owner_user_id'])) ?></td><?php endif ?>
+        <td><?= $this->render('Agents:agent/access', ['agent_user_id' => $a['agent_user_id'], 'is_active' => (int) $a['is_active'] === 1, 'summary' => $a['access'] ?? ['all' => false, 'role' => 'project-member', 'projects' => 0, 'made' => 0]]) ?></td>
         <td><?= $a['is_active'] ? t('Active') : t('Disabled') ?></td>
         <td>
             <?php if ($a['is_active']): ?>

@@ -4,9 +4,10 @@
 //   php portability-probe.php            flags + fix on a fresh database; prints timings; "OK <driver>"
 //   php portability-probe.php seed-v1    a v1-schema database: core + agents table at v1, plugin NOT loaded,
 //                                        tasks moved by an agent and by a human (project_activities rows)
-//   php portability-probe.php upgrade    load the plugin at v3 on that database (Schema\version_2 runs
+//   php portability-probe.php upgrade    load the plugin at v4 on that database (Schema\version_2 runs
 //                                        ProvenanceBackfill, version_3 ProvenanceRelabel), check the stamps,
 //                                        then relabel a late-adopted agent's human stamp; "OK upgrade <driver>"
+//   php portability-probe.php access     after upgrade (v4): "All my projects" grants and agent-made projects; "OK access <driver>"
 // WIP_PROBE_SCALE (default 1000) extra tasks are added after the checks to time getWipFlags at scale.
 $mode = $argv[1] ?? 'flags';
 if ($mode === 'seed-v1') {
@@ -86,7 +87,7 @@ if ($mode === 'upgrade') {
     echo json_encode(['plugin_loaded' => in_array('Agents', $loaded, true), 'agents_schema' => $ver, 'stamps' => $got]), "\n";
     $checks = [
         'loaded' => in_array('Agents', $loaded, true),
-        'schema' => $ver === 3,
+        'schema' => $ver === 4,
         'agent' => $got['moved-by-agent']['kind'] === 'agent' && $got['moved-by-agent']['uid'] === $agentUid && $got['moved-by-agent']['at'] === $actAt('moved-by-agent'),
         'human' => $got['moved-by-human']['kind'] === 'human' && $got['moved-by-human']['uid'] === $humanUid && $got['moved-by-human']['at'] === $actAt('moved-by-human'),
         'unmoved' => $got['never-moved'] === ['kind' => null, 'uid' => null, 'at' => null],
@@ -110,6 +111,39 @@ if ($mode === 'upgrade') {
         probe_fail('upgrade relabel', ['relabel' => [$first, $second], 'kinds' => $kinds]);
     }
     echo 'OK upgrade '.DB_DRIVER."\n";
+    exit(0);
+}
+
+if ($mode === 'access') {
+    // Schema v4 on a real engine: the switch, its grants table, the owner-role cap, and agent-made projects.
+    $ver = (int) $c['db']->table('plugin_schema_versions')->eq('plugin', 'agents')->findOneColumn('version');
+    $owner = $u->create(['username' => 'acc.owner', 'password' => 'x1234567', 'role' => 'app-user']);
+    $agent = $u->create(['username' => 'acc.owner.claude', 'password' => 'x1234567', 'role' => 'app-user']);
+    (new AgentTable($c))->insert($owner, $agent, 'claude');
+    $pm = $c['projectModel'];
+    $pur = $c['projectUserRoleModel'];
+    $mine = $pm->create(['name' => 'acc mine'], $owner, true);
+    $viewer = $pm->create(['name' => 'acc viewer']);
+    $pur->addUser($viewer, $owner, Role::PROJECT_VIEWER);
+    $made = $pm->create(['name' => 'acc made', 'is_private' => 1], $agent, true);
+    $access = new \Kanboard\Plugin\Agents\Model\AgentAccess($c);
+    $on = $access->set($agent, true, Role::PROJECT_MANAGER);
+    $ensured = $access->ensureOwnerOnAgentProjects($agent);
+    $got = [
+        'version' => $ver, 'on' => $on, 'ensured' => $ensured,
+        'mine' => $pur->getUserRole($mine, $agent), 'viewer' => $pur->getUserRole($viewer, $agent),
+        'owner_on_made' => $pur->getUserRole($made, $owner),
+        'made_list' => array_column($access->madeByAgentsOf($owner), 'name'),
+    ];
+    $off = $access->set($agent, false, Role::PROJECT_MEMBER);
+    $got['after_off'] = [$pur->getUserRole($mine, $agent), $pur->getUserRole($viewer, $agent), $pur->getUserRole($made, $agent)];
+    echo json_encode($got), "\n";
+    if ($ver !== 4 || $ensured !== 1 || $got['mine'] !== Role::PROJECT_MANAGER || $got['viewer'] !== Role::PROJECT_VIEWER
+        || $got['owner_on_made'] !== Role::PROJECT_MANAGER || $got['made_list'] !== ['acc made']
+        || $got['after_off'] !== ['', '', Role::PROJECT_MANAGER] || $off['all'] !== false) {
+        probe_fail('access', $got);
+    }
+    echo 'OK access '.DB_DRIVER."\n";
     exit(0);
 }
 

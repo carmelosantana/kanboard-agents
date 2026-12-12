@@ -103,7 +103,7 @@ class ProvenanceRelabelTest extends Base
     public function testSchemaVersion3RunsRelabel(): void
     {
         $t = $this->stamped($this->agent, 'human');
-        $this->assertSame(3, \Kanboard\Plugin\Agents\Schema\VERSION);
+        $this->assertGreaterThanOrEqual(3, \Kanboard\Plugin\Agents\Schema\VERSION);
         \Kanboard\Plugin\Agents\Schema\version_3($this->pdo);
         $this->assertSame('agent', $this->meta($t)['moved_by_kind']);
     }
