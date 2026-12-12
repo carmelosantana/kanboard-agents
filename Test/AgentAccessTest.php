@@ -181,6 +181,17 @@ class AgentAccessTest extends Base
         $this->assertSame(Role::PROJECT_VIEWER, $this->role($viewerHere, $this->owner), 'an existing role is kept');
     }
 
+    public function testRemovingTheOwnerFromAnAgentMadeProjectSticks(): void
+    {
+        $made = $this->made('Handed over');
+        $this->access()->ensureOwnerOnAgentProjects($this->agent);
+        $this->container['projectUserRoleModel']->removeUser($made, $this->owner);
+
+        $this->access()->reconcileOwner($this->owner);
+
+        $this->assertSame('', $this->role($made, $this->owner));
+    }
+
     public function testSettingOwnerIdToTheAgentDoesNotMakeItAgentMade(): void
     {
         // A third party's project the agent manages: pointing owner_id at the agent must not pull the owner in.
@@ -267,6 +278,31 @@ class AgentAccessTest extends Base
         $this->assertSame([$mine], array_map(fn ($r) => (int) $r['id'], $rows));
         $this->assertSame('carmelo.claude', $rows[0]['agent_username']);
         $this->assertSame(1, $this->access()->summary($this->agent)['made']);
+    }
+
+    public function testAWebSignedInAgentOfADisabledOwnerLosesItsGrantsOnItsNextRequest(): void
+    {
+        $p = $this->project('A', $this->owner);
+        $this->access()->set($this->agent, true, Role::PROJECT_MEMBER);
+        $this->container['userModel']->disable($this->owner);
+        $_SESSION['user'] = $this->container['userModel']->getById($this->agent);
+        session_set('agents_access_sync', time()); // the owner throttle must not apply to agents
+
+        $this->access()->syncWebRequest();
+
+        $this->assertSame('', $this->role($p, $this->agent));
+        $this->assertTrue($this->container['userSession']->isLogged());
+    }
+
+    public function testAWebSignedInAgentIsSignedOutWhenTheSyncFails(): void
+    {
+        $this->access()->set($this->agent, true, Role::PROJECT_MEMBER);
+        $this->container['db']->getConnection()->exec('DROP TABLE agent_project_grants');
+        $_SESSION['user'] = $this->container['userModel']->getById($this->agent);
+
+        $this->access()->syncWebRequest();
+
+        $this->assertFalse($this->container['userSession']->isLogged());
     }
 
     public function testApiMiddlewareRefusesTheCallWhenTheSyncFails(): void

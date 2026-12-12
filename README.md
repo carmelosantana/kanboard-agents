@@ -127,7 +127,7 @@ follows you: if your account is disabled, the switch's access is removed too. An
 is refused if its access can't be checked first.
 
 Projects an agent makes always give you (its owner) Manager, immediately after the call that
-made them. Agents records which agent made a project when it is created, so changing a
+made them; if someone removes you from one later, that removal stays. Agents records which agent made a project when it is created, so changing a
 project's owner later never makes it agent-made. They are listed under **Made by your agents** on
 your dashboard and carry the agent's harness icon in project lists, which only you and admins see.
 Projects agents made before 0.8.0 aren't recorded; share those by hand.

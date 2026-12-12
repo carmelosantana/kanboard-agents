@@ -41,12 +41,14 @@ function version_4($pdo)
         FOREIGN KEY(agent_user_id) REFERENCES users(id) ON DELETE CASCADE,
         FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
-    // Which agent created a project, and for which owner, written once at creation (projects.owner_id is editable).
+    // Which agent created a project, and for which owner, written once at creation (projects.owner_id is editable);
+    // granted_at: when the owner was given Manager there, once, so a later removal sticks.
     $pdo->exec('CREATE TABLE IF NOT EXISTS agent_made_projects (
         project_id INT NOT NULL,
         agent_user_id INT NOT NULL,
         owner_user_id INT NOT NULL,
         created_at INT NOT NULL DEFAULT 0,
+        granted_at INT NOT NULL DEFAULT 0,
         PRIMARY KEY(project_id),
         FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE,
         FOREIGN KEY(agent_user_id) REFERENCES users(id) ON DELETE CASCADE,

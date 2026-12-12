@@ -157,8 +157,9 @@ class AgentAccess extends Base
     }
 
     /**
-     * Give the owner Manager on every project the agent made for them where they have no role yet.
-     * Only while the agent still belongs to that owner and the owner is active. Returns how many.
+     * Give the owner Manager, once, on each project the agent made for them: if they already have a role
+     * there it is kept. Either way the record is marked granted, so removing the owner later sticks.
+     * Only while the agent still belongs to that owner and the owner is active. Returns how many were added.
      */
     public function ensureOwnerOnAgentProjects(int $agentId): int
     {
@@ -171,12 +172,17 @@ class AgentAccess extends Base
             return 0;
         }
         $added = 0;
-        $ids = $this->db->table(self::MADE)->eq('agent_user_id', $agentId)->eq('owner_user_id', $ownerId)->findAllByColumn('project_id');
+        $ids = $this->db->table(self::MADE)->eq('agent_user_id', $agentId)->eq('owner_user_id', $ownerId)
+            ->eq('granted_at', 0)->findAllByColumn('project_id');
         foreach ($ids as $projectId) {
-            if ($this->projectUserRoleModel->getUserRole((int) $projectId, $ownerId) === ''
-                && $this->projectUserRoleModel->addUser((int) $projectId, $ownerId, Role::PROJECT_MANAGER)) {
-                $added++;
-            }
+            $projectId = (int) $projectId;
+            $this->atomically(function () use ($projectId, $ownerId, &$added) {
+                if ($this->projectUserRoleModel->getUserRole($projectId, $ownerId) === '') {
+                    self::must($this->projectUserRoleModel->addUser($projectId, $ownerId, Role::PROJECT_MANAGER), 'add the owner');
+                    $added++;
+                }
+                self::must($this->db->table(self::MADE)->eq('project_id', $projectId)->update(['granted_at' => time()]), 'mark the owner granted');
+            });
         }
         return $added;
     }
@@ -187,6 +193,38 @@ class AgentAccess extends Base
         foreach ((new AgentTable($this->container))->getByOwner($ownerId) as $row) {
             $this->ensureOwnerOnAgentProjects((int) $row['agent_user_id']);
             $this->reconcileAgent((int) $row['agent_user_id']);
+        }
+    }
+
+    /**
+     * Web requests (app.bootstrap, before authorization). A signed-in agent (an adopted one can have a
+     * password) is synced on every request, and signed out if that fails, so it never acts on a grant that
+     * could not be checked. An owner's agents are synced at most once a minute, best effort.
+     */
+    public function syncWebRequest(): void
+    {
+        if (! $this->userSession->isLogged()) {
+            return;
+        }
+        $userId = (int) $this->userSession->getId();
+        $roster = new AgentTable($this->container);
+        if ($roster->isAgent($userId)) {
+            try {
+                $this->reconcileAgent($userId);
+            } catch (\Throwable $e) {
+                $this->logger->error('Agents access sync failed, signing the agent out: '.$e->getMessage());
+                session_remove('user');
+            }
+            return;
+        }
+        if (time() - (int) session_get('agents_access_sync') < 60) {
+            return;
+        }
+        session_set('agents_access_sync', time());
+        try {
+            $this->reconcileOwner($userId);
+        } catch (\Throwable $e) {
+            $this->logger->error('Agents access sync: '.$e->getMessage());
         }
     }
 

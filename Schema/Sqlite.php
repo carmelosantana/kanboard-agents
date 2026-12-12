@@ -38,11 +38,13 @@ function version_4($pdo)
         "created_at" INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY ("agent_user_id", "project_id")
     )');
-    // Which agent created a project, and for which owner, written once at creation (projects.owner_id is editable).
+    // Which agent created a project, and for which owner, written once at creation (projects.owner_id is editable);
+    // granted_at: when the owner was given Manager there, once, so a later removal sticks.
     $pdo->exec('CREATE TABLE IF NOT EXISTS agent_made_projects (
         "project_id" INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
         "agent_user_id" INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         "owner_user_id" INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        "created_at" INTEGER NOT NULL DEFAULT 0
+        "created_at" INTEGER NOT NULL DEFAULT 0,
+        "granted_at" INTEGER NOT NULL DEFAULT 0
     )');
 }

@@ -58,18 +58,10 @@ class Plugin extends Base
                 return ['agent_projects' => (new AgentAccess($container))->madeByAgentsOf((int) ($user['id'] ?? 0))];
             },
         ]);
-        // Keep "All my projects" and agent-made projects in step: web requests (an owner, at most once a minute)
-        // here; API calls in AgentAccessMiddleware, which runs after core's API authentication.
+        // Keep "All my projects" and agent-made projects in step on web requests (AgentAccess::syncWebRequest);
+        // API calls go through AgentAccessMiddleware, which runs after core's API authentication.
         $this->on('app.bootstrap', function ($c) {
-            if (! $c['userSession']->isLogged() || time() - (int) session_get('agents_access_sync') < 60) {
-                return;
-            }
-            session_set('agents_access_sync', time());
-            try {
-                (new AgentAccess($c))->reconcileOwner((int) $c['userSession']->getId());
-            } catch (\Throwable $e) {
-                $c['logger']->error('Agents access sync: '.$e->getMessage());
-            }
+            (new AgentAccess($c))->syncWebRequest();
         });
         $this->api->getMiddlewareHandler()->withMiddleware(new AgentAccessMiddleware($this->container));
 
