@@ -3,6 +3,7 @@ namespace Kanboard\Plugin\Agents\Controller;
 
 use Kanboard\Controller\BaseController;
 use Kanboard\Core\Controller\AccessForbiddenException;
+use Kanboard\Plugin\Agents\Model\AgentAccess;
 use Kanboard\Plugin\Agents\Model\AgentProvisioner;
 use Kanboard\Plugin\Agents\Model\FaviconCache;
 use Kanboard\Plugin\Agents\Model\HarnessCatalog;
@@ -14,13 +15,16 @@ class AgentController extends BaseController
     {
         $table = new AgentTable($this->container);
         $isAdmin = $this->userSession->isAdmin();
+        $access = new AgentAccess($this->container);
+        $access->reconcileOwner((int) $this->userSession->getId()); // fresh counts for the owner's own agents
         $rows = $isAdmin ? $table->getAll() : $table->getByOwner($this->userSession->getId());
 
-        // Decorate with the agent user's active state for display.
+        // Decorate with the agent user's active state and project access for display.
         foreach ($rows as &$r) {
             $u = $this->userModel->getById((int) $r['agent_user_id']);
             $r['username']  = $u['username'] ?? '(deleted)';
             $r['is_active'] = isset($u['is_active']) ? (int) $u['is_active'] : 0;
+            $r['access']    = $access->summary((int) $r['agent_user_id']);
         }
         unset($r);
 
@@ -60,6 +64,30 @@ class AgentController extends BaseController
             'result'   => $result,
             'endpoint' => $base.'/jsonrpc.php',
         ]));
+    }
+
+    /** POST from a My Agents row: the "All my projects" switch and its role. */
+    public function access()
+    {
+        $this->checkCSRFForm();
+        $values = $this->request->getValues(); // read once: getValues() strips csrf_token as it reads
+        $agentId = (int) ($values['agent_user_id'] ?? 0);
+        if (! (new AgentProvisioner($this->container))->canManage($agentId, $this->userSession->getId(), $this->userSession->isAdmin())) {
+            throw new AccessForbiddenException();
+        }
+        $all = ! empty($values['all_projects']);
+        $role = (string) ($values['role'] ?? '');
+        $s = (new AgentAccess($this->container))->set($agentId, $all, $role);
+        $name = $this->userModel->getById($agentId)['username'] ?? '';
+
+        if ($s === null) {
+            $this->flash->failure(t('Pick Viewer, Member or Manager.'));
+        } elseif ($s['all']) {
+            $this->flash->success(t('%s now has all your projects as %s (%d projects).', $name, AgentAccess::roleLabel($s['role']), $s['projects']));
+        } else {
+            $this->flash->success(t('%s now has only the projects shared with it (%d projects).', $name, $s['projects']));
+        }
+        $this->response->redirect($this->helper->url->to('AgentController', 'index', ['plugin' => 'Agents']));
     }
 
     /** The confirmation shown (in Kanboard's modal) before Disable, warning that it cannot be undone here. */

@@ -8,3 +8,25 @@
 .agents-field label{margin:0}
 .agents-form :is(input,select){margin:0;max-width:100%}
 .agents-table{overflow-x:auto}
+/* Project access: a switch (Harbor's switch look, on its tokens), its role and one line saying what the agent can reach. */
+.agents-access{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0;min-width:15rem}
+.agents-access select{margin:0}
+.agents-access-text{flex-basis:100%;margin:0;font-size:12px;color:var(--muted-foreground,inherit);opacity:.85}
+.agents-access-saving{opacity:.6;pointer-events:none}
+.agents-switch{display:inline-flex;align-items:center;gap:8px;margin:0;cursor:pointer;font-weight:600;white-space:nowrap}
+.agents-switch input{position:absolute;opacity:0;width:1px;height:1px}
+.agents-switch-track{position:relative;flex:none;width:2.25rem;height:1.25rem;border-radius:999px;background:var(--input,rgba(127,127,127,.35));transition:background-color var(--motion-fast,150ms ease)}
+.agents-switch-track::after{content:"";position:absolute;top:2px;left:2px;width:calc(1.25rem - 4px);height:calc(1.25rem - 4px);border-radius:999px;background:var(--card,Canvas);box-shadow:var(--shadow-sm,none);transition:transform var(--motion-fast,150ms ease)}
+.agents-switch input:checked+.agents-switch-track{background:var(--primary,Highlight)}
+.agents-switch input:checked+.agents-switch-track::after{background:var(--primary-foreground,Canvas);transform:translateX(1rem)}
+.agents-switch input:focus-visible+.agents-switch-track{outline:2px solid var(--ring,currentColor);outline-offset:2px}
+.agents-switch input:disabled+.agents-switch-track{opacity:.4}
+@media (forced-colors:active){.agents-switch-track{border:1px solid CanvasText}.agents-switch-track::after{forced-color-adjust:none;background:CanvasText}}
+/* Dashboard: projects made by your agents. */
+.agents-made-section{margin:0 0 14px;padding:8px 12px;border:1px solid var(--border,rgba(127,127,127,.25));border-radius:var(--radius-md,6px);background:var(--card,transparent)}
+.agents-made-section summary{cursor:pointer;font-weight:600}
+.agents-made-count{display:inline-block;margin-left:4px;padding:0 7px;border-radius:999px;font-size:12px;background:var(--muted,rgba(127,127,127,.18));color:var(--muted-foreground,inherit)}
+.agents-made-list{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:6px 16px}
+.agents-made-list li{display:flex;align-items:center;gap:6px;min-width:0}
+.agents-made-list a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agents-made-by{font-size:12px;color:var(--muted-foreground,inherit);opacity:.85;white-space:nowrap}

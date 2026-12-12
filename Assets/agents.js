@@ -7,3 +7,12 @@ document.addEventListener('error', function (e) {
         img.src = img.dataset.fallback;
     }
 }, true);
+
+// Agents: the "All my projects" switch and its role save as soon as they change (no Save button with JS on).
+document.addEventListener('change', function (e) {
+    var form = e.target && e.target.form;
+    if (form && form.classList.contains('js-agents-access')) {
+        form.classList.add('agents-access-saving');
+        form.submit();
+    }
+});
