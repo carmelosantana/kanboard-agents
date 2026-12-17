@@ -9,7 +9,7 @@ Each user manages their own roster. Administrators see all agents.
   unusable password → API-only), generates a personal API token, and records it in a
   dedicated `agents` roster table.
 - **Personal API token** for JSON-RPC, shown **once** when the agent is created.
-- **Named MCP tokens** for individual clients. With McpServer installed, administrators
+- **Named MCP tokens** for individual clients. With McpServer installed, eligible owners and administrators
   can create, rotate and revoke them from [My Agents](#manage-mcp-tokens).
 - **List:** own roster for any user; admins see every agent.
 - **Disable** deactivates the agent user (`is_active = 0`) while preserving its history,
@@ -111,10 +111,20 @@ Use them with the displayed `/jsonrpc.php` endpoint.
 
 ### Manage MCP tokens
 
-With **McpServer 0.5.0 or later** enabled, a Kanboard administrator can open **MCP tokens**
-on the creation page or on any active agent's row in **My Agents**. The selected agent is
-already set. McpServer handles token storage and validation. Agents works standalone
-without these controls.
+With **McpServer 0.5.0 or later** enabled, open **My Agents → MCP tokens** on an active
+agent’s row. The agent is already selected. McpServer stores and validates the tokens.
+Agents works standalone without these controls.
+
+Owners can manage new standard agents they provision. For an existing, adopted or
+manager account, an administrator opens that agent’s **MCP tokens → Owner token management**,
+checks the owner and the agent’s permissions, then selects **Allow owner to manage tokens**.
+This gives the owner access to everything the agent can do, even on projects they do
+not share. Approval applies only to that owner and application role. Administrator
+accounts are never eligible. Removing owner access prevents future management.
+Revoke issued tokens separately to disconnect existing clients.
+
+McpServer 0.6.0 also lists approved agents under **Profile → MCP tokens → Account**.
+The token name is a client label. The account selection determines who acts.
 
 1. Give the client a name and choose a scope and expiry. The defaults are **Read-only**
    and **30 days**. Choose **Read-write** for Packet and edits. The agent's project

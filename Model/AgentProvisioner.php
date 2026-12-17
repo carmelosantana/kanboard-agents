@@ -41,7 +41,7 @@ class AgentProvisioner extends Base
             }
 
             // Owner-group is deferred from MVP (no consumer yet); the agents table is the roster.
-            if (! (new AgentTable($this->container))->insert($ownerUserId, $agentId, $kind)) {
+            if (! (new AgentTable($this->container))->insert($ownerUserId, $agentId, $kind, provisioned: true)) {
                 throw new \RuntimeException('Failed to add agent user '.$username.' to the roster');
             }
 

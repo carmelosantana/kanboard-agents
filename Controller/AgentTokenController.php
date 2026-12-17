@@ -3,7 +3,6 @@ namespace Kanboard\Plugin\Agents\Controller;
 
 use Kanboard\Controller\BaseController;
 use Kanboard\Core\Controller\AccessForbiddenException;
-use Kanboard\Plugin\Agents\Model\AgentTable;
 use Kanboard\Plugin\Agents\Model\AgentTokens;
 use Kanboard\Plugin\Agents\Model\Params;
 use Kanboard\Plugin\McpServer\Auth\TokenStore;
@@ -24,6 +23,7 @@ final class AgentTokenController extends BaseController
             'title' => t('MCP tokens'),
             'agent' => $agent,
             'tokens' => $tokens,
+            'owner' => $agent['admin'] ? $this->userModel->getById($agent['owner_user_id'])['username'] ?? null : null,
             'replace' => $replace,
             'nonce' => $store->issueNonce($this->userSession->getId()),
             'form' => ['name' => $replace['name'] ?? '', 'scope' => $replace['scope'] ?? 'read', 'expiry' => '30'],
@@ -130,16 +130,34 @@ final class AgentTokenController extends BaseController
         ]));
     }
 
+    public function ownerAccess(): void
+    {
+        $values = $this->postValues();
+        $agent = $this->agent($values['agent_user_id'] ?? null);
+        if (! $agent['admin'] || Params::id($values['owner_user_id'] ?? null) !== $agent['owner_user_id']
+            || ($values['role'] ?? null) !== $agent['role'] || ! in_array($values['allow'] ?? null, ['0', '1'], true)) {
+            throw new AccessForbiddenException();
+        }
+        $grant = $values['allow'] === '1' ? AgentTokens::grant($agent['owner_user_id'], $agent['role']) : '';
+        $saved = $this->db->table('agents')->eq('id', $agent['roster_id'])->eq('owner_user_id', $agent['owner_user_id'])
+            ->eq('agent_user_id', $agent['id'])->update(['mcp_owner_grant' => $grant]);
+        if ($saved) {
+            $actor = $this->userSession->getId();
+            $this->logger->info("Agents: admin $actor set MCP management for owner {$agent['owner_user_id']} on agent {$agent['id']} to {$values['allow']}");
+            $this->flash->success(t('Owner access updated. Existing tokens are unchanged.'));
+        } else {
+            $this->flash->failure(t('Unable to update owner access.'));
+        }
+        $this->back($agent);
+    }
+
     private function agent($value): array
     {
         $id = Params::id($value);
-        if (! (new AgentTokens($this->container))->available() || ! (new AgentTable($this->container))->isAgent($id)) {
+        $agent = (new AgentTokens($this->container))->accounts($id)[$id] ?? null;
+        if (! $agent) {
             throw new AccessForbiddenException();
         }
-        $user = $this->userModel->getById($id);
-        if (empty($user['is_active'])) {
-            throw new AccessForbiddenException();
-        }
-        return ['id' => $id, 'username' => $user['username']];
+        return $agent;
     }
 }

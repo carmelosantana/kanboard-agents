@@ -47,8 +47,10 @@
         <td><?= $a['is_active'] ? t('Active') : t('Disabled') ?></td>
         <td>
             <?php if ($a['is_active']): ?>
-                <?php if (! empty($mcp_tokens)): ?>
+                <?php if (isset($mcp_tokens[$a['agent_user_id']])): ?>
                     <?= $this->url->link(t('MCP tokens'), 'AgentTokenController', 'index', ['plugin' => 'Agents', 'agent_user_id' => $a['agent_user_id']], false, 'btn') ?>
+                <?php elseif (! $is_admin && ! empty($mcp_tokens_enabled)): ?>
+                    <span><?= t('Ask an administrator to allow MCP token management.') ?></span>
                 <?php endif ?>
                 <?= $this->url->link('<i class="fa fa-ban fa-fw" aria-hidden="true"></i> '.t('Disable'), 'AgentController', 'confirmDisable', ['plugin' => 'Agents', 'agent_user_id' => $a['agent_user_id']], false, 'btn btn-red agents-disable js-modal-confirm', t('Disable this agent')) ?>
             <?php endif ?>

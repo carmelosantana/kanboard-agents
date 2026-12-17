@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.0 — 2026-12-17
+
+- Manage MCP tokens as the owner of a newly provisioned standard agent. Administrators can grant or withdraw management for a specific owner and agent role. Schema 5 leaves existing and adopted accounts awaiting approval. Existing tokens remain valid.
+
 ## 0.9.0 — 2026-12-17
 
 - With McpServer 0.5.0 or later, administrators can manage named MCP tokens on each active agent's row in **My Agents**. The list shows token prefixes, scopes, expiry and last use.

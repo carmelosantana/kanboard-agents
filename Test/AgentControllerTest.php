@@ -15,6 +15,7 @@ class AgentControllerTest extends Base
         require_once __DIR__.'/../Schema/Sqlite.php';
         \Kanboard\Plugin\Agents\Schema\version_1($this->container['db']->getConnection());
         \Kanboard\Plugin\Agents\Schema\version_4($this->container['db']->getConnection());
+        \Kanboard\Plugin\Agents\Schema\version_5($this->container['db']->getConnection());
         $_SESSION['user'] = $this->container['userModel']->getById(1);
         $this->container['response'] = $this->createMock(Response::class);
     }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# KB_IMAGE=<local Kanboard Alpine image> bash Test/e2e/agent-tokens.sh /path/to/McpServer-0.5.0.zip [Agents.zip]
+# KB_IMAGE=<local Kanboard Alpine image> bash Test/e2e/agent-tokens.sh /path/to/McpServer-0.6.0.zip [Agents.zip]
 # Use absolute ZIP paths. Without the second ZIP, test this checkout.
 # Requires the suite's testing/entrypoint-dev.sh, Docker, Node and Playwright Chromium.
 # Set PLUGINS to the suite root or PLAYWRIGHT to a local module path if needed.
@@ -32,6 +32,10 @@ address=$(docker port "$container" 80/tcp)
 curl -fsS --retry 20 --retry-delay 1 --retry-connrefused --retry-all-errors "http://$address/mcp/health"
 echo
 docker exec -u nginx "$container" php -r '
+    require "/var/www/app/app/common.php";
+    $owner = $container["userModel"]->create(["username"=>"owner", "password"=>"fixture-owner", "role"=>"app-user"]);
+    $agent = $container["userModel"]->create(["username"=>"owner.codex", "role"=>"app-manager"]);
+    (new \Kanboard\Plugin\Agents\Model\AgentTable($container))->adopt($owner, $agent, "codex") or exit(1);
     $db = new PDO("sqlite:/var/www/app/data/db.sqlite");
     $db->exec("UPDATE users SET theme=\"auto\" WHERE id=1");
     echo json_encode($db->query("SELECT * FROM plugin_schema_versions")->fetchAll(PDO::FETCH_KEY_PAIR)), PHP_EOL;'

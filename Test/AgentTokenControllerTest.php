@@ -25,6 +25,7 @@ class AgentTokenControllerTest extends Base
         $pdo = $this->container['db']->getConnection();
         \Kanboard\Plugin\Agents\Schema\version_1($pdo);
         \Kanboard\Plugin\Agents\Schema\version_4($pdo);
+        \Kanboard\Plugin\Agents\Schema\version_5($pdo);
         $users = $this->container['userModel'];
         $this->owner = $users->create(['username' => 'alice']);
         $this->agent = $users->create(['username' => 'alice.codex']);
@@ -61,6 +62,62 @@ class AgentTokenControllerTest extends Base
         $_SESSION['user'] = $this->container['userModel']->getById($this->owner);
         $controller->index();
         $this->assertStringNotContainsString('AgentTokenController', $this->html);
+    }
+
+    public function testNewAgentOwnerCanIssueRotateAndRevokeOnlyTheirOwn(): void
+    {
+        $store = $this->enableMcp();
+        $users = $this->container['userModel'];
+        $_SESSION['user'] = $users->getById($this->owner);
+        $created = (new \Kanboard\Plugin\Agents\Model\AgentProvisioner($this->container))->create($this->owner, 'pi');
+        $id = $created['agent_user_id'];
+        self::assertSame([$id => $created['username']], (new \Kanboard\Plugin\Agents\Plugin($this->container))->getMcpTokenAccounts());
+        $params = ['agent_user_id' => $id];
+        $this->request($params)->index();
+        $this->post($params + ['nonce' => $store->issueNonce($this->owner)] + $this->createForm($store))->create();
+        $token = $store->forUser($id)[0];
+        $this->request($params + ['replace_id' => $token['id']])->index();
+        self::assertStringContainsString('Create replacement', $this->html);
+        $params['token_id'] = $token['id'];
+        $_SESSION['user'] = $users->getById($users->create(['username' => 'bob']));
+        $this->assertForbidden(fn () => $this->request($params)->index());
+        $this->assertForbidden(fn () => $this->post($params)->revoke());
+        $_SESSION['user'] = $users->getById($this->owner);
+        $this->post($params)->revoke();
+        self::assertSame([], $store->forUser($id));
+    }
+
+    public function testAdminGrantIsBoundToCurrentOwnerAndAgentRole(): void
+    {
+        $this->enableMcp();
+        $users = $this->container['userModel'];
+        $params = ['agent_user_id' => $this->agent, 'owner_user_id' => $this->owner, 'role' => 'app-user', 'allow' => '1'];
+        $this->request($params)->index();
+        self::assertStringContainsString('Allow owner to manage tokens', $this->html);
+        $this->assertForbidden(fn () => $this->request($params)->ownerAccess());
+        $_SESSION['user'] = $users->getById($this->owner);
+        $this->assertForbidden(fn () => $this->post($params)->ownerAccess());
+        $_SESSION['user'] = $users->getById(1);
+        $this->post($params)->ownerAccess();
+        $_SESSION['user'] = $users->getById($this->owner);
+        $this->request($params)->index();
+        self::assertStringNotContainsString('ownerAccess', $this->html);
+        $this->container['db']->table('users')->eq('id', $this->agent)->update(['role' => 'app-manager']);
+        $this->assertForbidden(fn () => $this->request($params)->index());
+        $_SESSION['user'] = $users->getById(1);
+        $this->assertForbidden(fn () => $this->post($params)->ownerAccess());
+        $params['role'] = 'app-manager';
+        $this->post($params)->ownerAccess();
+        $_SESSION['user'] = $users->getById($this->owner);
+        $this->request($params)->index();
+        $_SESSION['user'] = $users->getById(1);
+        $params['allow'] = '0';
+        $this->post($params)->ownerAccess();
+        $_SESSION['user'] = $users->getById($this->owner);
+        $this->assertForbidden(fn () => $this->request($params)->index());
+        $_SESSION['user'] = $users->getById(1);
+        $this->container['db']->table('users')->eq('id', $this->agent)->update(['role' => 'app-admin']);
+        $this->assertForbidden(fn () => $this->request($params)->index());
     }
 
     public function testStandaloneInstallHasNoTokenLink(): void

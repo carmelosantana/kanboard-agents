@@ -13,6 +13,20 @@ foreach ($expiryDays as $days) {
 <div class="page-header"><h2><?= t('MCP tokens for %s', $this->text->e($agent['username'])) ?></h2></div>
 <p><?= $this->url->link(t('Back to My Agents'), 'AgentController', 'index', ['plugin' => 'Agents']) ?></p>
 
+<?php if (! empty($owner)): ?>
+<details class="agents-owner-access">
+    <summary><?= t('Owner token management for %s', $this->text->e($owner)) ?> · <?= $agent['owner_allowed'] ? t('Allowed') : t('Admin only') ?></summary>
+    <p><?= t('The owner can issue credentials with this agent’s permissions (%s), rotate and revoke tokens. Removing access leaves issued tokens active. Revoke those separately.', $this->text->e($agent['role'])) ?></p>
+    <form method="post" action="<?= $this->url->href('AgentTokenController', 'ownerAccess', ['plugin' => 'Agents']) ?>">
+        <?= $this->form->csrf() ?>
+        <input type="hidden" name="agent_user_id" value="<?= $agent['id'] ?>">
+        <input type="hidden" name="owner_user_id" value="<?= $agent['owner_user_id'] ?>">
+        <input type="hidden" name="role" value="<?= $this->text->e($agent['role']) ?>">
+        <input type="hidden" name="allow" value="<?= $agent['owner_allowed'] ? '0' : '1' ?>">
+        <button type="submit" class="btn"><?= $agent['owner_allowed'] ? t('Remove owner access') : t('Allow owner to manage tokens') ?></button>
+    </form>
+</details>
+<?php endif ?>
 <?php if ($replace): ?>
     <p class="alert"><?= t('Rotating %s. Create a replacement, update the client and verify the agent with whoami. Then revoke the old token.', TokenStore::PREFIX.(int) $replace['id'].'_…') ?></p>
 <?php else: ?>

@@ -7,23 +7,24 @@ import {join} from 'node:path';
 const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT || 'playwright');
 const origin = 'http://127.0.0.1:' + Number(process.argv[2]);
 const browser = await chromium.launch();
-const page = await browser.newPage();
+let page = await browser.newPage();
 page.setDefaultTimeout(6500);
 // Exercise Copy without ever writing to the workstation clipboard.
-await page.addInitScript(() => {
+function mockClipboard() {
     let copied = '';
     Object.defineProperty(navigator, 'clipboard', {value:{
         writeText: async value => { copied = value; },
         readText: async () => copied
     }});
-});
+}
+await page.addInitScript(mockClipboard);
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
 const link = name => page.getByRole('link', {name, exact:true});
 const button = name => page.getByRole('button', {name, exact:true});
 const row = label => page.getByRole('row').filter({hasText:label});
 const roster = () => page.goto(origin + '/?controller=AgentController&action=index&plugin=Agents');
-const username = 'admin.codex';
+let username = 'admin.codex';
 
 async function layouts(screen) {
     for (const [width, height] of [[1280, 800], [375, 812]]) {
@@ -130,6 +131,49 @@ try {
     await whoami(original, 401);
     await whoami(replacement);
     await whoami(existing);
+    // Reproduce the daily non-admin account with an existing manager agent.
+    username = 'owner.codex';
+    const admin = page;
+    await roster();
+    await row(username).getByRole('link', {name:'MCP tokens'}).click();
+    const adminPage = admin.url();
+    page = await browser.newPage();
+    page.setDefaultTimeout(6500);
+    await page.addInitScript(mockClipboard);
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(origin);
+    await page.locator('[name=username]').fill('owner');
+    await page.locator('[name=password]').fill('fixture-owner');
+    await button('Sign in').click();
+    await roster();
+    assert.equal(await link('MCP tokens').count(), 0);
+    const profile = origin + '/?controller=TokenController&action=index&plugin=McpServer';
+    await page.goto(profile);
+    assert.equal(await page.locator('[name=agent_id]').count(), 0);
+    await admin.locator('.agents-owner-access summary').click();
+    await admin.getByRole('button', {name:'Allow owner to manage tokens'}).click();
+    await admin.getByText('Owner access updated.', {exact:false}).waitFor();
+    await page.goto(profile);
+    await page.locator('[name=agent_id]').selectOption({label:username});
+    const approved = await issue('Owner profile', 'Create token');
+    await whoami(approved);
+    await roster();
+    await row(username).getByRole('link', {name:'MCP tokens'}).click();
+    await row('Owner profile').waitFor();
+    assert.equal(await page.locator('.agents-owner-access').count(), 0);
+    await page.locator('#form-scope').selectOption('write');
+    const write = await issue('Owner laptop', 'Create token');
+    await whoami(write);
+    await admin.goto(adminPage);
+    await admin.locator('.agents-owner-access summary').click();
+    await admin.getByRole('button', {name:'Remove owner access'}).click();
+    await admin.getByText('Owner access updated.', {exact:false}).waitFor();
+    await page.goto(profile);
+    assert.equal(await page.locator('[name=agent_id]').count(), 0);
+    await roster();
+    assert.equal(await link('MCP tokens').count(), 0);
+    await whoami(write);
+    console.log('PASS non-admin owner, manager approval, profile and roster issuance, withdrawal, existing credentials preserved');
     assert.deepEqual(errors, []);
     console.log('PASS no-store, agent identity, last use, desktop/mobile, light/dark, rotate, revoke old 401, replacement 200');
 } finally {

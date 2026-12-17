@@ -4,10 +4,10 @@
 //   php portability-probe.php            flags + fix on a fresh database; prints timings; "OK <driver>"
 //   php portability-probe.php seed-v1    a v1-schema database: core + agents table at v1, plugin NOT loaded,
 //                                        tasks moved by an agent and by a human (project_activities rows)
-//   php portability-probe.php upgrade    load the plugin at v4 on that database (Schema\version_2 runs
+//   php portability-probe.php upgrade    load the plugin at v5 on that database (Schema\version_2 runs
 //                                        ProvenanceBackfill, version_3 ProvenanceRelabel), check the stamps,
 //                                        then relabel a late-adopted agent's human stamp; "OK upgrade <driver>"
-//   php portability-probe.php access     after upgrade (v4): "All my projects" grants and agent-made projects; "OK access <driver>"
+//   php portability-probe.php access     after upgrade (v5): "All my projects" grants and agent-made projects; "OK access <driver>"
 // WIP_PROBE_SCALE (default 1000) extra tasks are added after the checks to time getWipFlags at scale.
 $mode = $argv[1] ?? 'flags';
 if ($mode === 'seed-v1') {
@@ -87,7 +87,8 @@ if ($mode === 'upgrade') {
     echo json_encode(['plugin_loaded' => in_array('Agents', $loaded, true), 'agents_schema' => $ver, 'stamps' => $got]), "\n";
     $checks = [
         'loaded' => in_array('Agents', $loaded, true),
-        'schema' => $ver === 4,
+        'schema' => $ver === 5,
+        'existing_needs_approval' => $c['db']->table('agents')->eq('agent_user_id', (int) $agentUid)->findOneColumn('mcp_owner_grant') === '',
         'agent' => $got['moved-by-agent']['kind'] === 'agent' && $got['moved-by-agent']['uid'] === $agentUid && $got['moved-by-agent']['at'] === $actAt('moved-by-agent'),
         'human' => $got['moved-by-human']['kind'] === 'human' && $got['moved-by-human']['uid'] === $humanUid && $got['moved-by-human']['at'] === $actAt('moved-by-human'),
         'unmoved' => $got['never-moved'] === ['kind' => null, 'uid' => null, 'at' => null],
@@ -115,7 +116,7 @@ if ($mode === 'upgrade') {
 }
 
 if ($mode === 'access') {
-    // Schema v4 on a real engine: the switch, its grants table, the owner-role cap, and agent-made projects.
+    // Schema v5 on a real engine: the switch, its grants table, the owner-role cap, and agent-made projects.
     $ver = (int) $c['db']->table('plugin_schema_versions')->eq('plugin', 'agents')->findOneColumn('version');
     $owner = $u->create(['username' => 'acc.owner', 'password' => 'x1234567', 'role' => 'app-user']);
     $agent = $u->create(['username' => 'acc.owner.claude', 'password' => 'x1234567', 'role' => 'app-user']);
@@ -143,7 +144,7 @@ if ($mode === 'access') {
     // Deleting a project drops its grant and its made-by record (foreign keys, ON DELETE CASCADE).
     $pm->remove($made);
     $got['made_after_delete'] = $c['db']->table('agent_made_projects')->eq('project_id', $made)->count();
-    if ($ver !== 4 || $recorded !== 1 || $ensured !== 1 || $got['made_after_delete'] !== 0 || $got['mine'] !== Role::PROJECT_MANAGER || $got['viewer'] !== Role::PROJECT_VIEWER
+    if ($ver !== 5 || $recorded !== 1 || $ensured !== 1 || $got['made_after_delete'] !== 0 || $got['mine'] !== Role::PROJECT_MANAGER || $got['viewer'] !== Role::PROJECT_VIEWER
         || $got['owner_on_made'] !== Role::PROJECT_MANAGER || $got['made_list'] !== ['acc made']
         || $got['after_off'] !== ['', '', Role::PROJECT_MANAGER] || $off['all'] !== false) {
         probe_fail('access', $got);

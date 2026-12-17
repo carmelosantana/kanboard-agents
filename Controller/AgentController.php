@@ -16,6 +16,7 @@ class AgentController extends BaseController
     {
         $table = new AgentTable($this->container);
         $isAdmin = $this->userSession->isAdmin();
+        $tokens = new AgentTokens($this->container);
         $access = new AgentAccess($this->container);
         $access->reconcileOwner((int) $this->userSession->getId()); // fresh counts for the owner's own agents
         $rows = $isAdmin ? $table->getAll() : $table->getByOwner($this->userSession->getId());
@@ -33,7 +34,8 @@ class AgentController extends BaseController
             'title'    => t('My Agents'),
             'agents'   => $rows,
             'is_admin' => $isAdmin,
-            'mcp_tokens' => (new AgentTokens($this->container))->available(),
+            'mcp_tokens' => $tokens->accounts(),
+            'mcp_tokens_enabled' => $tokens->available(),
             'users'    => $isAdmin ? $this->userModel->getActiveUsersList() : [],
             'custom_kinds' => $isAdmin ? $this->customKinds($rows) : [],
         ]));
@@ -65,7 +67,7 @@ class AgentController extends BaseController
         $this->response->html($this->helper->layout->app('Agents:agent/created', [
             'title'    => t('Agent created'),
             'result'   => $result,
-            'mcp_tokens' => (new AgentTokens($this->container))->available(),
+            'mcp_tokens' => (new AgentTokens($this->container))->accounts($result['agent_user_id']),
             'endpoint' => $base.'/jsonrpc.php',
         ]));
     }

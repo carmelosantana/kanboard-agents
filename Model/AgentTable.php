@@ -7,14 +7,18 @@ class AgentTable extends Base
 {
     const TABLE = 'agents';
 
-    public function insert($ownerUserId, $agentUserId, $kind)
+    public function insert($ownerUserId, $agentUserId, $kind, bool $provisioned = false)
     {
-        return $this->db->table(self::TABLE)->insert([
+        $values = [
             'owner_user_id' => (int) $ownerUserId,
             'agent_user_id' => (int) $agentUserId,
             'kind'          => $kind,
             'created_at'    => time(),
-        ]);
+        ];
+        if ($provisioned) {
+            $values['mcp_owner_grant'] = AgentTokens::grant((int) $ownerUserId, \Kanboard\Core\Security\Role::APP_USER);
+        }
+        return $this->db->table(self::TABLE)->insert($values);
     }
 
     /** Register an existing user as an agent of an owner. False when the user is already on the roster. */

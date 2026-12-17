@@ -1,7 +1,7 @@
 <?php
 namespace Kanboard\Plugin\Agents\Schema;
 
-const VERSION = 4;
+const VERSION = 5;
 
 function version_1($pdo)
 {
@@ -54,4 +54,10 @@ function version_4($pdo)
         FOREIGN KEY(agent_user_id) REFERENCES users(id) ON DELETE CASCADE,
         FOREIGN KEY(owner_user_id) REFERENCES users(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+}
+
+function version_5($pdo)
+{
+    // Older rows may be adopted users. Only an administrator can approve those.
+    $pdo->exec("ALTER TABLE agents ADD COLUMN mcp_owner_grant VARCHAR(64) NOT NULL DEFAULT ''");
 }

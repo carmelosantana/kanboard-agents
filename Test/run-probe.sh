@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs Test/portability-probe.php against throwaway MariaDB + Postgres containers:
-# the flags probe on db "kanboard", the v1->v4 upgrade and the v4 access probe on db "kb_up". Needs Docker.
+# the flags probe on db "kanboard", the v1->v5 upgrade and the v5 access probe on db "kb_up". Needs Docker.
 # Usage: MARIA_IMAGE=mariadb:10.11 PG_IMAGE=postgres:16 Test/run-probe.sh
 MARIA_IMAGE=${MARIA_IMAGE:-mariadb:11.4}
 PG_IMAGE=${PG_IMAGE:-postgres:16}
@@ -16,11 +16,11 @@ run(){ # driver host user db mode
   docker run --rm --network wip-probe --entrypoint php \
     -v "$A":/var/www/app/plugins/Agents:ro \
     -e DB_DRIVER=$1 -e DB_HOSTNAME=$2 -e DB_USERNAME=$3 -e DB_PASSWORD=pw -e DB_NAME=$4 -e LOG_DRIVER=stderr \
-    kanboard/kanboard:latest /var/www/app/plugins/Agents/Test/portability-probe.php $5; echo "exit=$?"; }
+    "${KB_IMAGE:-kanboard/kanboard:latest}" /var/www/app/plugins/Agents/Test/portability-probe.php $5; echo "exit=$?"; }
 for spec in "mysql wip-probe-maria root" "postgres wip-probe-pg postgres"; do set -- $spec
   echo "=== $1: flags probe"; run $1 $2 $3 kanboard flags
   echo "=== $1: seed v1";     run $1 $2 $3 kb_up seed-v1
-  echo "=== $1: upgrade v4";  run $1 $2 $3 kb_up upgrade
-  echo "=== $1: access v4";   run $1 $2 $3 kb_up access
+  echo "=== $1: upgrade v5";  run $1 $2 $3 kb_up upgrade
+  echo "=== $1: access v5";   run $1 $2 $3 kb_up access
 done
 docker stop wip-probe-maria wip-probe-pg >/dev/null; docker network rm wip-probe >/dev/null; echo cleaned
