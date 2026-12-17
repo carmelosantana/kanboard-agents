@@ -111,7 +111,8 @@ try {
     const original = await issue('T3 laptop', 'Create token');
     await whoami(original);
     await layouts('connect');
-    assert.ok((await page.locator('h2').first().innerText()).includes(username), 'Show the exact account on token delivery');
+    const heading = page.locator('.mcp-setup .page-header h2');
+    assert.ok(await heading.isVisible() && (await heading.innerText()).includes(username), 'Show the exact account on token delivery');
     await link('Back to agent tokens').click();
     assert.ok(!(await page.content()).includes(original.token));
     assert.doesNotMatch(await row('T3 laptop').innerText(), /Never/);
