@@ -1,21 +1,22 @@
 # Agents (Kanboard plugin)
 
-Provision API-only **agent users** that drive Kanboard externally via MCP, attributed
-through personal-token auth. Any authenticated user manages their own roster; admins see all.
+Provision API-only **agent users** that work in Kanboard through JSON-RPC or MCP.
+Each user manages their own roster. Administrators see all agents.
 
 ## What it does
 
 - **Create** an agent: mints a Kanboard user `owner.kind[.n]` (role `app-user`, random
   unusable password → API-only), generates a personal API token, and records it in a
   dedicated `agents` roster table.
-- **One-time token + MCP snippet:** the personal token is shown **once** on creation,
-  alongside a ready-to-paste MCP environment block.
+- **Personal API token** for JSON-RPC, shown **once** when the agent is created.
+- **Named MCP tokens** for individual clients. With McpServer installed, administrators
+  can create, rotate and revoke them from [My Agents](#manage-mcp-tokens).
 - **List:** own roster for any user; admins see every agent.
-- **Disable:** deactivates the agent user (`is_active = 0`), which immediately revokes its
-  API token while preserving all history and attribution. The roster row is kept.
+- **Disable** deactivates the agent user (`is_active = 0`) while preserving its history,
+  attribution and roster row. Revoke individual MCP tokens separately.
 
-Attribution: actions taken with the agent's personal token are attributed to the agent
-(`creator_id`), unlike the global app token. Agents remain `app-user` and are granted
+Actions taken with the agent's own credentials are attributed to the agent
+(`creator_id`). Newly created agents are `app-user` and are granted
 project access via Kanboard's native project UI (owner adds the agent as a project member).
 
 ## Work in progress view (0.3.0)
@@ -38,7 +39,7 @@ project access via Kanboard's native project UI (owner adds the agent as a proje
   - `adoptAgent(agent_user_id, owner_user_id, kind)` — app-admin only: registers an existing user as an
     agent of an owner (also on My Agents for admins). An administrator cannot be adopted (`agent_is_admin`).
   - `createAgent(owner_user_id, kind, label = '')` — app-admin only: creates an API-only agent for an
-    owner and returns its token once.
+    owner and returns its personal JSON-RPC token once.
   - `getAgents(owner_user_id = 0)` — app-admin only: lists the roster (`0` = every owner), with no secrets.
   - `disableAgent(agent_user_id)` — app-admin only: disables a roster agent; refuses non-agents.
 
@@ -65,7 +66,7 @@ as an error.
 - `createAgent(owner_user_id, kind, label = '')` → `{ok: true, agent_user_id, username, token}`.
   Reasons: `forbidden`, `invalid_kind` (not `^[a-z0-9-]{1,32}$`), `unknown_user`, `owner_is_agent`,
   `create_failed` (nothing was created; the cause is logged).
-  The token is returned once; the kanboard-admin MCP writes it to a mode-600 profile and never shows it.
+  The personal API token is returned once for JSON-RPC. Named MCP tokens are managed through the web UI.
 - `getAgents(owner_user_id = 0)` → `{ok: true, agents: [{agent_user_id, username, name, owner_user_id,
   kind, is_active}]}`; `0` lists every owner. No token or password is included. Reason: `forbidden`.
 - `disableAgent(agent_user_id)` → `{ok: true, agent_user_id}`. Reasons: `forbidden`, `not_agent`
@@ -104,16 +105,34 @@ The `agents` table is created automatically on first load via the plugin schema 
 
 ## Usage
 
-Open the top-right avatar menu → **My Agents** → pick a kind (Claude Code, Codex, Antigravity, T3 Code and the rest of the harness catalogue in `Model/HarnessCatalog.php`) and
-create. Copy the token and the MCP env snippet immediately — the token is not shown again.
+Open the avatar menu → **My Agents**, pick a kind and choose **Create agent**.
+For JSON-RPC, save the username and personal API token shown once on this page.
+Use them with the displayed `/jsonrpc.php` endpoint.
 
-```
-KANBOARD_API_ENDPOINT=<instance>/jsonrpc.php
-KANBOARD_AUTH_METHOD=user_token
-KANBOARD_USERNAME=<owner.kind[.n]>
-KANBOARD_API_KEY=<personal token>
-KANBOARD_USER_APP_ROLES=app-user
-```
+### Manage MCP tokens
+
+With **McpServer 0.5.0 or later** enabled, a Kanboard administrator can open **MCP tokens**
+on the creation page or on any active agent's row in **My Agents**. The selected agent is
+already set. McpServer handles token storage and validation. Agents works standalone
+without these controls.
+
+1. Give the client a name and choose a scope and expiry. The defaults are **Read-only**
+   and **30 days**. Choose **Read-write** for Packet and edits. The agent's project
+   permissions still apply.
+2. Choose **Create token** and save the credential immediately. In the client, use the
+   displayed server URL and **Copy username and token** for the bearer value
+   (`agent_username:<MCP token>`).
+3. Ask the client to call `whoami` and check the returned username. **Back to agent tokens**
+   shows each token's name, prefix, scope, creation, expiry and last use.
+
+To refresh a credential, choose **Rotate** on its row. Review the prefilled name and
+scope, choose a new expiry and select **Create replacement**. Update the client and
+verify `whoami` before revoking the old token. The original remains valid until it
+expires or is revoked. Compare the prefixes if the names match.
+
+To disconnect a client, choose **Revoke**, check the agent and token prefix, then confirm
+with **Revoke token**. Other clients keep working. McpServer allows 25 tokens per
+account, so leave a slot for rotation or remove an unused token first.
 
 ### Give an agent all your projects
 
@@ -146,7 +165,9 @@ and only on shared (non-private) projects, the same rule as core's permissions p
 ./testing/run-plugin-tests.sh Agents
 ```
 
-(Runs the plugin's PHPUnit suite against a Kanboard core checkout using SQLite `:memory:`.)
+Runs the plugin's PHPUnit suite against a Kanboard core checkout using SQLite `:memory:`.
+The token integration tests use McpServer's real token store when the plugin is available
+alongside Agents. Standalone runs skip those tests and check that the controls stay hidden.
 
 ## License
 

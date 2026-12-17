@@ -47,6 +47,9 @@
         <td><?= $a['is_active'] ? t('Active') : t('Disabled') ?></td>
         <td>
             <?php if ($a['is_active']): ?>
+                <?php if (! empty($mcp_tokens)): ?>
+                    <?= $this->url->link(t('MCP tokens'), 'AgentTokenController', 'index', ['plugin' => 'Agents', 'agent_user_id' => $a['agent_user_id']], false, 'btn') ?>
+                <?php endif ?>
                 <?= $this->url->link('<i class="fa fa-ban fa-fw" aria-hidden="true"></i> '.t('Disable'), 'AgentController', 'confirmDisable', ['plugin' => 'Agents', 'agent_user_id' => $a['agent_user_id']], false, 'btn btn-red agents-disable js-modal-confirm', t('Disable this agent')) ?>
             <?php endif ?>
         </td>

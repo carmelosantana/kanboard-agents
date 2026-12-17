@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0 — 2026-12-17
+
+- With McpServer 0.5.0 or later, administrators can manage named MCP tokens on each active agent's row in **My Agents**. The list shows token prefixes, scopes, expiry and last use.
+- **Rotate** creates a replacement while the original keeps working. Verify the replacement with `whoami`, then confirm revocation of the old token.
+- The agent creation page labels the one-time personal API token for JSON-RPC and links administrators to the agent's MCP tokens when available.
+
 ## 0.8.0 — 2026-12-12
 
 - My Agents: a **Projects** column per agent with an **All my projects** switch and a Viewer / Member / Manager dropdown. On, the agent gets every project you are on (private ones and group ones too) and every new one, never with a role above your own there; off, it keeps only projects shared with it by hand or that it made. Each row says in one line what the agent can reach and how many projects that is. Changes save as soon as you flip or pick.

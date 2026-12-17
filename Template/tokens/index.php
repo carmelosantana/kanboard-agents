@@ -1,0 +1,84 @@
+<?php
+use Kanboard\Plugin\McpServer\Auth\TokenStore;
+
+$params = ['plugin' => 'Agents', 'agent_user_id' => $agent['id']];
+$scopes = ['read' => t('Read-only'), 'write' => t('Read-write')];
+$expiries = [];
+foreach ($expiryDays as $days) {
+    $expiries[$days] = $days === '' ? t('Never') : t('%d days', $days);
+}
+?>
+<?= $this->asset->css('plugins/Agents/Assets/agents.css') ?>
+<div class="agents-token-page">
+<div class="page-header"><h2><?= t('MCP tokens for %s', $this->text->e($agent['username'])) ?></h2></div>
+<p><?= $this->url->link(t('Back to My Agents'), 'AgentController', 'index', ['plugin' => 'Agents']) ?></p>
+
+<?php if ($replace): ?>
+    <p class="alert"><?= t('Rotating %s. Create a replacement, update the client and verify the agent with whoami. Then revoke the old token.', TokenStore::PREFIX.(int) $replace['id'].'_…') ?></p>
+<?php else: ?>
+    <p><?= t('Create one named token per client.') ?></p>
+<?php endif ?>
+<p><?= t('Choose read-write for Packet and task edits. The agent’s project permissions still apply.') ?></p>
+<form method="post" action="<?= $this->url->href('AgentTokenController', 'create', ['plugin' => 'Agents']) ?>" class="agents-form">
+    <?= $this->form->csrf() ?>
+    <input type="hidden" name="agent_user_id" value="<?= $agent['id'] ?>">
+    <?php if ($replace): ?>
+        <input type="hidden" name="replace_id" value="<?= (int) $replace['id'] ?>">
+    <?php endif ?>
+    <input type="hidden" name="nonce" value="<?= $this->text->e($nonce) ?>">
+    <span class="agents-field">
+        <?= $this->form->label(t('Name'), 'name') ?>
+        <?= $this->form->text('name', $form, [], ['required', 'placeholder="T3 Linux · Codex"', 'maxlength="'.TokenStore::NAME_MAX.'"']) ?>
+    </span>
+    <span class="agents-field">
+        <?= $this->form->label(t('Scope'), 'scope') ?>
+        <?= $this->form->select('scope', $scopes, $form) ?>
+    </span>
+    <span class="agents-field">
+        <?= $this->form->label(t('Expiry'), 'expiry') ?>
+        <?= $this->form->select('expiry', $expiries, $form) ?>
+    </span>
+    <button type="submit" class="btn btn-blue"><?= $replace ? t('Create replacement') : t('Create token') ?></button>
+</form>
+
+<?php if (empty($tokens)): ?>
+    <p><?= t('No MCP tokens yet.') ?></p>
+<?php else: ?>
+<div class="agents-table">
+<table class="table-striped">
+    <thead>
+        <tr>
+            <th><?= t('Name') ?></th>
+            <th><?= t('Token prefix') ?></th>
+            <th><?= t('Scope') ?></th>
+            <th><?= t('Created') ?></th>
+            <th><?= t('Expires') ?></th>
+            <th><?= t('Last used') ?></th>
+            <th><?= t('Actions') ?></th>
+        </tr>
+    </thead>
+    <tbody>
+        <?php foreach ($tokens as $token): ?>
+        <tr>
+            <td data-label="<?= $this->text->e(t('Name')) ?>"><?= $this->text->e($token['name']) ?></td>
+            <td data-label="<?= $this->text->e(t('Token prefix')) ?>"><code><?= TokenStore::PREFIX.(int) $token['id'].'_…' ?></code></td>
+            <td data-label="<?= $this->text->e(t('Scope')) ?>"><?= $scopes[$token['scope']] ?></td>
+            <td data-label="<?= $this->text->e(t('Created')) ?>"><?= $this->text->e($this->dt->datetime((int) $token['created_at'])) ?></td>
+            <td data-label="<?= $this->text->e(t('Expires')) ?>">
+                <?= $token['expires_at'] === null ? t('Never') : $this->text->e($this->dt->datetime((int) $token['expires_at'])) ?>
+                <?php if ($token['expires_at'] !== null && $token['expires_at'] <= time()): ?>
+                    <strong><?= t('Expired') ?></strong>
+                <?php endif ?>
+            </td>
+            <td data-label="<?= $this->text->e(t('Last used')) ?>"><?= $token['last_used_at'] === null ? t('Never') : $this->text->e($this->dt->datetime((int) $token['last_used_at'])) ?></td>
+            <td>
+                <?= $this->url->link(t('Rotate'), 'AgentTokenController', 'index', $params + ['replace_id' => $token['id']], false, 'btn') ?>
+                <?= $this->url->link(t('Revoke'), 'AgentTokenController', 'confirmRevoke', $params + ['token_id' => $token['id']], false, 'btn btn-red') ?>
+            </td>
+        </tr>
+        <?php endforeach ?>
+    </tbody>
+</table>
+</div>
+<?php endif ?>
+</div>
