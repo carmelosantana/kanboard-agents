@@ -1,7 +1,7 @@
 <?php
 namespace Kanboard\Plugin\Agents\Schema;
 
-const VERSION = 4;
+const VERSION = 6;
 
 function version_1($pdo)
 {
@@ -47,4 +47,15 @@ function version_4($pdo)
         created_at INTEGER NOT NULL DEFAULT 0,
         granted_at INTEGER NOT NULL DEFAULT 0
     )');
+}
+
+function version_5($pdo)
+{
+    // Older rows may be adopted users. Only an administrator can approve those.
+    $pdo->exec("ALTER TABLE agents ADD COLUMN mcp_owner_grant VARCHAR(64) NOT NULL DEFAULT ''");
+}
+
+function version_6($pdo)
+{
+    $pdo->exec("ALTER TABLE agents ADD COLUMN provision_token_id INTEGER NOT NULL DEFAULT 0");
 }

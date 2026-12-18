@@ -22,6 +22,7 @@ class AgentAccessTest extends Base
         $pdo = $this->container['db']->getConnection();
         \Kanboard\Plugin\Agents\Schema\version_1($pdo);
         \Kanboard\Plugin\Agents\Schema\version_4($pdo);
+        \Kanboard\Plugin\Agents\Schema\version_5($pdo);
         $this->owner = $this->user('carmelo');
         $this->agent = $this->user('carmelo.claude');
         (new AgentTable($this->container))->insert($this->owner, $this->agent, 'claude');

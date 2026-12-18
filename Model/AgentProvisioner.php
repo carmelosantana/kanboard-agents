@@ -11,7 +11,7 @@ class AgentProvisioner extends Base
      * Create an API-only agent user owned by $ownerUserId. Returns username/token/agent id.
      * Atomic (#6072): all three writes commit together or nothing is left, and any failure throws.
      */
-    public function create($ownerUserId, $kind, $label = '')
+    public function create($ownerUserId, $kind, $label = '', bool $issueApiToken = true)
     {
         $owner = $this->userModel->getById($ownerUserId);
         if (empty($owner)) {
@@ -35,13 +35,13 @@ class AgentProvisioner extends Base
                 throw new \RuntimeException('Failed to create agent user '.$username);
             }
 
-            $token = Token::getToken();
-            if (! $this->db->table(\Kanboard\Model\UserModel::TABLE)->eq('id', $agentId)->update(['api_access_token' => $token])) {
+            $token = $issueApiToken ? Token::getToken() : null;
+            if ($issueApiToken && ! $this->db->table(\Kanboard\Model\UserModel::TABLE)->eq('id', $agentId)->update(['api_access_token' => $token])) {
                 throw new \RuntimeException('Failed to set the API token of agent user '.$username);
             }
 
             // Owner-group is deferred from MVP (no consumer yet); the agents table is the roster.
-            if (! (new AgentTable($this->container))->insert($ownerUserId, $agentId, $kind)) {
+            if (! (new AgentTable($this->container))->insert($ownerUserId, $agentId, $kind, provisioned: true)) {
                 throw new \RuntimeException('Failed to add agent user '.$username.' to the roster');
             }
 

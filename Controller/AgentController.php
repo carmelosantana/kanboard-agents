@@ -8,6 +8,7 @@ use Kanboard\Plugin\Agents\Model\AgentProvisioner;
 use Kanboard\Plugin\Agents\Model\FaviconCache;
 use Kanboard\Plugin\Agents\Model\HarnessCatalog;
 use Kanboard\Plugin\Agents\Model\AgentTable;
+use Kanboard\Plugin\Agents\Model\AgentTokens;
 
 class AgentController extends BaseController
 {
@@ -15,6 +16,7 @@ class AgentController extends BaseController
     {
         $table = new AgentTable($this->container);
         $isAdmin = $this->userSession->isAdmin();
+        $tokens = new AgentTokens($this->container);
         $access = new AgentAccess($this->container);
         $access->reconcileOwner((int) $this->userSession->getId()); // fresh counts for the owner's own agents
         $rows = $isAdmin ? $table->getAll() : $table->getByOwner($this->userSession->getId());
@@ -32,6 +34,8 @@ class AgentController extends BaseController
             'title'    => t('My Agents'),
             'agents'   => $rows,
             'is_admin' => $isAdmin,
+            'mcp_tokens' => $tokens->accounts(),
+            'mcp_tokens_enabled' => $tokens->available(),
             'users'    => $isAdmin ? $this->userModel->getActiveUsersList() : [],
             'custom_kinds' => $isAdmin ? $this->customKinds($rows) : [],
         ]));
@@ -59,9 +63,11 @@ class AgentController extends BaseController
         $result = (new AgentProvisioner($this->container))->create($this->userSession->getId(), $kind, $label);
 
         $base = rtrim($this->helper->url->base(), '/');
+        $this->response->withHeader('Cache-Control', 'no-store');
         $this->response->html($this->helper->layout->app('Agents:agent/created', [
             'title'    => t('Agent created'),
             'result'   => $result,
+            'mcp_tokens' => (new AgentTokens($this->container))->accounts($result['agent_user_id']),
             'endpoint' => $base.'/jsonrpc.php',
         ]));
     }

@@ -12,6 +12,7 @@ class AgentProvisionerTest extends Base
         parent::setUp();
         require_once __DIR__.'/../Schema/Sqlite.php';
         \Kanboard\Plugin\Agents\Schema\version_1($this->container['db']->getConnection());
+        \Kanboard\Plugin\Agents\Schema\version_5($this->container['db']->getConnection());
     }
 
     private function owner(string $username = 'carmelo'): int
