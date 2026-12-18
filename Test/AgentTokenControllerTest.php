@@ -26,6 +26,7 @@ class AgentTokenControllerTest extends Base
         \Kanboard\Plugin\Agents\Schema\version_1($pdo);
         \Kanboard\Plugin\Agents\Schema\version_4($pdo);
         \Kanboard\Plugin\Agents\Schema\version_5($pdo);
+        \Kanboard\Plugin\Agents\Schema\version_6($pdo);
         $users = $this->container['userModel'];
         $this->owner = $users->create(['username' => 'alice']);
         $this->agent = $users->create(['username' => 'alice.codex']);
@@ -50,6 +51,44 @@ class AgentTokenControllerTest extends Base
         $loader->method('getPlugins')->willReturn(['McpServer' => new McpServer($this->container)]);
         $this->container['pluginLoader'] = $loader;
         return new TokenStore($this->container['db']);
+    }
+
+    public function testOnlyTheOwnerCanDelegateOneWriteCredentialAndStopIt(): void
+    {
+        $store = $this->enableMcp();
+        $params = ['agent_user_id' => $this->agent, 'allow' => '1'];
+        $one = $store->issue($this->agent, 'one', 'write', null)['id'];
+        $two = $store->issue($this->agent, 'two', 'write', null)['id'];
+        $request = $params + ['token_id' => $one];
+        $this->post($params + ['role' => 'app-user', 'owner_user_id' => $this->owner])->ownerAccess();
+        $this->assertForbidden(fn () => $this->post($request)->provision());
+        $users = $this->container['userModel'];
+        $_SESSION['user'] = $users->getById($this->owner);
+        $this->assertForbidden(fn () => $this->request($request)->provision());
+        $this->assertForbidden(fn () => $this->post($request + ['csrf_token' => 'bad'])->provision());
+        foreach ([$store->issue($this->agent, 'read', 'read', null), $store->issue($this->owner, 'wrong', 'write', null)] as $bad) {
+            $this->assertForbidden(fn () => $this->post($params + ['token_id' => $bad['id']])->provision());
+        }
+        $this->post($request)->provision();
+        $plugin = new \Kanboard\Plugin\Agents\Plugin($this->container);
+        $_SESSION['user'] = $users->getById($this->agent);
+        $this->container['mcpServerTokenScope'] = 'write';
+        $this->container['mcpServerTokenId'] = $two;
+        self::assertFalse($plugin->isMcpProviderEnabled());
+        $this->container['mcpServerTokenId'] = $one;
+        self::assertTrue($plugin->isMcpProviderEnabled());
+        $created = $plugin->getMcpHandlers()['createAgent'](['kind' => 'pi']);
+        $user = $users->getById($created['agent_user_id']);
+        self::assertSame('app-user', $user['role']);
+        self::assertEmpty($user['api_access_token']);
+        self::assertSame([], $store->forUser((int) $user['id']));
+        $table = new AgentTable($this->container);
+        $row = $table->getByAgent($user['id']);
+        self::assertSame($this->owner, (int) $row['owner_user_id']);
+        self::assertSame(0, (int) $row['all_projects']);
+        self::assertSame(0, (int) $row['provision_token_id']);
+        $users->disable($this->owner);
+        self::assertFalse($plugin->isMcpProviderEnabled());
     }
 
     public function testOnlyAdminsSeeLinksOnActiveRows(): void

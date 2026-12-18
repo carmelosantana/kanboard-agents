@@ -19,6 +19,31 @@ Actions taken with the agent's own credentials are attributed to the agent
 (`creator_id`). Newly created agents are `app-user` and are granted
 project access via Kanboard's native project UI (owner adds the agent as a project member).
 
+## Let one client create agents
+
+Install McpServer 0.6.1 or later before Agents 0.11.0. Existing credentials
+start with agent creation off. The permission is specific to one read-write
+token per agent. Only its human roster owner can turn it on.
+
+1. Connect directly to `/mcp`. Call `whoami` and match `credential.id` to the
+   number in **My Agents → MCP tokens** for that account. Use separate
+   credentials for each device.
+2. On the chosen row, click **Allow agent creation**. Refresh the connection.
+   If the token page is unavailable for an older agent, an administrator must
+   first grant you token management for it.
+3. Call `agent_create` with `{"action":"create","kind":"pi","label":"QA"}`.
+   Each successful call creates a distinct account. Check the roster before
+   retrying a request whose result is unknown.
+4. The result contains only the new username and user ID. The new agent belongs
+   to the human owner, starts as an app user and has no project grants, personal
+   API token, MCP credentials or permission to provision others. Use **My Agents**
+   to issue credentials and share projects separately.
+
+**Stop agent creation** removes permission without disconnecting that client.
+Selecting another token replaces the grant. Rotation requires a new grant.
+Withdrawal of owner access clears it. Revoked and expired credentials cannot
+use the tool. The normal read-only, core and admin catalogs exclude it.
+
 ## Work in progress view (0.3.0)
 
 - **Page:** avatar menu → **Work in progress** (also in the dashboard sidebar, and a badge above the

@@ -74,7 +74,11 @@ async function whoami({endpoint, token}, status = 200) {
         maxRedirects:0
     });
     assert.equal(response.status(), status);
-    if (status === 200) assert.equal(JSON.parse((await response.json()).result.content[0].text).user.username, username);
+    if (status === 200) {
+        const identity = JSON.parse((await response.json()).result.content[0].text);
+        assert.equal(identity.user.username, username);
+        assert.equal(identity.credential.id, Number(token.split('_')[1]));
+    }
 }
 
 try {
@@ -165,15 +169,62 @@ try {
     await page.locator('#form-scope').selectOption('write');
     const write = await issue('Owner laptop', 'Create token');
     await whoami(write);
+    const canCreate = async ({endpoint, token}) => {
+        const response = await page.request.post(endpoint, {
+            headers:{Authorization:'Bearer ' + username + ':' + token},
+            data:{jsonrpc:'2.0', id:1, method:'tools/list', params:{}}, maxRedirects:0
+        });
+        return (await response.json()).result.tools.some(t => t.name === 'agent_create');
+    };
+    const provision = async ({endpoint, token}, kind) => {
+        const response = await page.request.post(endpoint, {
+            headers:{Authorization:'Bearer ' + username + ':' + token},
+            data:{jsonrpc:'2.0', id:1, method:'tools/call', params:{name:'agent_create', arguments:{action:'create',kind}}},
+            maxRedirects:0
+        });
+        assert.equal(response.status(), 200);
+        const rpc = await response.json();
+        assert.ok(!JSON.stringify(rpc).includes('kbmcp_'));
+        if (rpc.error || rpc.result.isError) return null;
+        return JSON.parse(rpc.result.content[0].text);
+    };
+    assert.equal(await canCreate(write), false);
+    assert.equal(await provision(write, 'pi'), null);
+    await link('Back to agent tokens').click();
+    await row('Owner laptop').getByRole('button', {name:'Allow agent creation'}).click();
+    await row('Owner laptop').getByRole('button', {name:'Stop agent creation'}).waitFor();
+    assert.equal(await canCreate(write), true);
+    assert.equal(await canCreate(approved), false);
+    assert.equal(await provision(approved, 'pi'), null);
+    assert.equal(await provision(write, 'invalid/kind'), null);
+    const created = await provision(write, 'pi');
+    assert.deepEqual(Object.keys(created).sort(), ['agent_user_id', 'username']);
+    assert.equal(created.username, 'owner.pi');
+    await roster();
+    await row('owner.pi').getByRole('link', {name:'MCP tokens'}).click();
+    await page.getByText('No MCP tokens yet.').waitFor();
+    await roster();
+    await row(username).getByRole('link', {name:'MCP tokens'}).click();
+    await row('Owner laptop').getByRole('button', {name:'Stop agent creation'}).click();
+    await row('Owner laptop').getByRole('button', {name:'Allow agent creation'}).waitFor();
+    assert.equal(await canCreate(write), false);
+    assert.equal(await provision(write, 'pi'), null);
+    await row('Owner laptop').getByRole('button', {name:'Allow agent creation'}).click();
+    await row('Owner laptop').getByRole('button', {name:'Stop agent creation'}).waitFor();
     await admin.goto(adminPage);
     await admin.locator('.agents-owner-access summary').click();
     await admin.getByRole('button', {name:'Remove owner access'}).click();
     await admin.getByText('Owner access updated.', {exact:false}).waitFor();
     await page.goto(profile);
-    assert.equal(await page.locator('[name=agent_id]').count(), 0);
+    const options = await page.locator('[name=agent_id] option').allTextContents();
+    assert.ok(options.includes('owner.pi') && !options.includes(username));
     await roster();
-    assert.equal(await link('MCP tokens').count(), 0);
+    assert.equal(await row(username).getByRole('link', {name:'MCP tokens'}).count(), 0);
+    assert.equal(await row('owner.pi').getByRole('link', {name:'MCP tokens'}).count(), 1);
     await whoami(write);
+    assert.equal(await canCreate(write), false);
+    assert.equal(await provision(write, 'pi'), null);
+    console.log('PASS scoped agent creation, no credential output, withdrawal and owner access revocation');
     console.log('PASS non-admin owner, manager approval, profile and roster issuance, withdrawal, existing credentials preserved');
     assert.deepEqual(errors, []);
     console.log('PASS no-store, agent identity, last use, desktop/mobile, light/dark, rotate, revoke old 401, replacement 200');

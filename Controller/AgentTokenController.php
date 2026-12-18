@@ -23,6 +23,7 @@ final class AgentTokenController extends BaseController
             'title' => t('MCP tokens'),
             'agent' => $agent,
             'tokens' => $tokens,
+            'canDelegate' => $this->canDelegate($agent),
             'owner' => $agent['admin'] ? $this->userModel->getById($agent['owner_user_id'])['username'] ?? null : null,
             'replace' => $replace,
             'nonce' => $store->issueNonce($this->userSession->getId()),
@@ -103,6 +104,40 @@ final class AgentTokenController extends BaseController
         $this->back($agent);
     }
 
+    private function canDelegate(array $agent): bool
+    {
+        return $agent['owner_allowed'] && (int) $this->userSession->getId() === $agent['owner_user_id']
+            && ! (new \Kanboard\Plugin\Agents\Model\AgentTable($this->container))->isAgent($agent['owner_user_id'])
+            && version_compare($this->pluginLoader->getPlugins()['McpServer']->getPluginVersion(), '0.6.1', '>=');
+    }
+
+    public function provision(): void
+    {
+        $values = $this->postValues();
+        $agent = $this->agent($values['agent_user_id'] ?? null);
+        $allow = $values['allow'] ?? null;
+        if (! $this->canDelegate($agent) || ! in_array($allow, ['0', '1'], true)) {
+            throw new AccessForbiddenException();
+        }
+        $tokens = (new TokenStore($this->db))->forUser($agent['id']);
+        $token = $this->ownedToken($tokens, $values['token_id'] ?? null);
+        $id = (int) $token['id'];
+        if ($token['scope'] !== 'write' || ($token['expires_at'] !== null && $token['expires_at'] <= time())) {
+            throw new AccessForbiddenException();
+        }
+        $query = $this->db->table('agents')->eq('id', $agent['roster_id'])->eq('agent_user_id', $agent['id'])
+            ->eq('owner_user_id', $agent['owner_user_id'])->eq('mcp_owner_grant', AgentTokens::grant($agent['owner_user_id'], $agent['role']));
+        if ($allow === '0') {
+            $query->eq('provision_token_id', $id);
+        }
+        if (! $query->update(['provision_token_id' => $allow === '1' ? $id : 0])) {
+            throw new AccessForbiddenException();
+        }
+        $this->logger->info("Agents: owner {$agent['owner_user_id']} set agent creation for token $id to $allow");
+        $this->flash->success(t('Agent creation permission updated. Refresh the MCP connection.'));
+        $this->back($agent);
+    }
+
     private function ownedToken(array $tokens, $value): array
     {
         $id = Params::id($value);
@@ -140,7 +175,7 @@ final class AgentTokenController extends BaseController
         }
         $grant = $values['allow'] === '1' ? AgentTokens::grant($agent['owner_user_id'], $agent['role']) : '';
         $saved = $this->db->table('agents')->eq('id', $agent['roster_id'])->eq('owner_user_id', $agent['owner_user_id'])
-            ->eq('agent_user_id', $agent['id'])->update(['mcp_owner_grant' => $grant]);
+            ->eq('agent_user_id', $agent['id'])->update(['mcp_owner_grant' => $grant, 'provision_token_id' => 0]);
         if ($saved) {
             $actor = $this->userSession->getId();
             $this->logger->info("Agents: admin $actor set MCP management for owner {$agent['owner_user_id']} on agent {$agent['id']} to {$values['allow']}");

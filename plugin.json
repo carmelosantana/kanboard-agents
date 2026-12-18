@@ -1,7 +1,7 @@
 {
     "name": "Agents",
     "description": "Provision API-only agents, manage their MCP tokens with McpServer, and see their work in progress.",
-    "version": "0.10.0",
+    "version": "0.11.0",
     "author": "Carmelo Santana",
     "homepage": "https://github.com/carmelosantana/kanboard-agents",
     "license": "MIT",

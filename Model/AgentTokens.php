@@ -33,7 +33,7 @@ final class AgentTokens extends Base
         }
         $admin = $this->userSession->isAdmin() && $actor['role'] === Role::APP_ADMIN;
         $query = $this->db->table('agents')
-            ->columns('agents.id AS roster_id', 'owner_user_id', 'mcp_owner_grant', 'users.id', 'users.username', 'users.role')
+            ->columns('agents.id AS roster_id', 'provision_token_id', 'owner_user_id', 'mcp_owner_grant', 'users.id', 'users.username', 'users.role')
             ->join('users', 'id', 'agent_user_id')->eq('users.is_active', 1)
             ->in('users.role', [Role::APP_USER, Role::APP_MANAGER])->asc('users.username');
         if (! $admin) {
@@ -50,7 +50,8 @@ final class AgentTokens extends Base
             if ($admin || $allowed) {
                 $accounts[$id] = ['id' => $id, 'username' => $agent['username'], 'role' => $agent['role'],
                     'owner_user_id' => $owner, 'roster_id' => (int) $agent['roster_id'],
-                    'admin' => $admin, 'owner_allowed' => $allowed];
+                    'admin' => $admin, 'owner_allowed' => $allowed,
+                    'provision_token_id' => (int) $agent['provision_token_id']];
             }
         }
         return $accounts;

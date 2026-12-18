@@ -81,8 +81,9 @@ class Plugin extends Base
         $this->route->addRoute('agents/tokens/create', 'AgentTokenController', 'create', 'Agents');
         $this->route->addRoute('agents/tokens/revoke/confirm', 'AgentTokenController', 'confirmRevoke', 'Agents');
         $this->route->addRoute('agents/tokens/revoke', 'AgentTokenController', 'revoke', 'Agents');
-        $this->applicationAccessMap->add('AgentTokenController', ['index', 'create', 'confirmRevoke', 'revoke'], Role::APP_USER);
+        $this->applicationAccessMap->add('AgentTokenController', ['index', 'create', 'confirmRevoke', 'revoke', 'provision'], Role::APP_USER);
         $this->applicationAccessMap->add('AgentTokenController', ['ownerAccess'], Role::APP_ADMIN);
+        $this->route->addRoute('agents/tokens/provision', 'AgentTokenController', 'provision', 'Agents');
         $this->route->addRoute('agents/tokens/owner', 'AgentTokenController', 'ownerAccess', 'Agents');
         $this->route->addRoute('agents/project/add-all', 'AgentProjectController', 'addAll', 'Agents');
         $this->projectAccessMap->add('AgentProjectController', 'addAll', Role::PROJECT_MANAGER);
@@ -96,6 +97,16 @@ class Plugin extends Base
         (new \Kanboard\Plugin\Agents\Subscriber\MoveProvenanceSubscriber($this->container))->register();
     }
 
+    public function isMcpProviderEnabled(): bool
+    {
+        return (new Model\McpProvisioning($this->container))->owner() !== null;
+    }
+
+    public function getMcpHandlers(): array
+    {
+        return ['createAgent' => (new Model\McpProvisioning($this->container))->create(...)];
+    }
+
     public function getMcpTokenAccounts(): array
     {
         return array_column((new Model\AgentTokens($this->container))->accounts(), 'username', 'id');
@@ -104,6 +115,6 @@ class Plugin extends Base
     public function getPluginName(): string        { return 'Agents'; }
     public function getPluginDescription(): string { return t('Provision API-only agents, manage their MCP tokens with McpServer, and see their work in progress.'); }
     public function getPluginAuthor(): string      { return 'Carmelo Santana'; }
-    public function getPluginVersion(): string     { return '0.10.0'; }
+    public function getPluginVersion(): string     { return '0.11.0'; }
     public function getCompatibleVersion(): string { return '>=1.2.47'; }
 }

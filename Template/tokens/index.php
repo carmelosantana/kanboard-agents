@@ -58,6 +58,9 @@ foreach ($expiryDays as $days) {
 <?php if (empty($tokens)): ?>
     <p><?= t('No MCP tokens yet.') ?></p>
 <?php else: ?>
+<?php if (! empty($canDelegate)): ?>
+<p><?= t('One read-write token at a time can create agents on your roster. Allowing another replaces the previous permission. New agents start without credentials or project access.') ?></p>
+<?php endif ?>
 <div class="agents-table">
 <table class="table-striped">
     <thead>
@@ -88,6 +91,16 @@ foreach ($expiryDays as $days) {
             <td>
                 <?= $this->url->link(t('Rotate'), 'AgentTokenController', 'index', $params + ['replace_id' => $token['id']], false, 'btn') ?>
                 <?= $this->url->link(t('Revoke'), 'AgentTokenController', 'confirmRevoke', $params + ['token_id' => $token['id']], false, 'btn btn-red') ?>
+                <?php if (! empty($canDelegate) && $token['scope'] === 'write' && ($token['expires_at'] === null || $token['expires_at'] > time())): ?>
+                    <?php $delegated = $agent['provision_token_id'] === (int) $token['id'] ?>
+                    <form method="post" action="<?= $this->url->href('AgentTokenController', 'provision', ['plugin' => 'Agents']) ?>">
+                        <?= $this->form->csrf() ?>
+                        <input type="hidden" name="agent_user_id" value="<?= $agent['id'] ?>">
+                        <input type="hidden" name="token_id" value="<?= (int) $token['id'] ?>">
+                        <input type="hidden" name="allow" value="<?= $delegated ? '0' : '1' ?>">
+                        <button type="submit" class="btn"><?= $delegated ? t('Stop agent creation') : t('Allow agent creation') ?></button>
+                    </form>
+                <?php endif ?>
             </td>
         </tr>
         <?php endforeach ?>

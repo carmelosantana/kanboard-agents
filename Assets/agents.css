@@ -30,7 +30,8 @@
 .agents-made-list li{display:flex;align-items:center;gap:6px;min-width:0}
 .agents-made-list a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .agents-made-by{font-size:12px;color:var(--muted-foreground,inherit);opacity:.85;white-space:nowrap}
-/* Keep both token actions in view on narrow screens. */
+.agents-token-page td form{margin:6px 0 0}
+/* Keep token actions in view on narrow screens. */
 .agents-token-page .agents-form{margin-top:16px}
 .agents-token-page .agents-field{display:block}
 .agents-token-page .agents-field label{display:block;margin-bottom:4px}
@@ -40,6 +41,7 @@
     .agents-token-page thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
     .agents-token-page tr{margin-bottom:16px}
     .agents-token-page td{display:flex;align-items:baseline;gap:8px;width:auto}
+    .agents-token-page td:last-child{flex-wrap:wrap}
     .agents-token-page td[data-label]{justify-content:space-between}
     .agents-token-page td[data-label]::before{content:attr(data-label);font-weight:600;flex:none}
 }

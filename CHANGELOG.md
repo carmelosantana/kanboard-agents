@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0 — Unreleased
+
+- Owners can allow one named read-write credential per agent to use `agent_create` with McpServer 0.6.1. Schema 6 leaves all clients opted out. New accounts start without tokens or project grants.
+
 ## 0.10.0 — 2026-12-17
 
 - Manage MCP tokens as the owner of a newly provisioned standard agent. Administrators can grant or withdraw management for a specific owner and agent role. Schema 5 leaves existing and adopted accounts awaiting approval. Existing tokens remain valid.
