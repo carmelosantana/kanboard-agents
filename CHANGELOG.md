@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.11.0 — Unreleased
+## 0.11.0 — 2026-12-18
 
 - Owners can allow one named read-write credential per agent to use `agent_create` with McpServer 0.6.1. Schema 6 leaves all clients opted out. New accounts start without tokens or project grants.
 
