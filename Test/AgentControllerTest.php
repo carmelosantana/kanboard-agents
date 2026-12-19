@@ -122,6 +122,50 @@ class AgentControllerTest extends Base
         (new AgentController($this->container))->confirmDisable();
     }
 
+    private function disable(int $userId): void
+    {
+        $this->container['request'] = new Request($this->container, [], [
+            'agent_user_id' => $userId, 'csrf_token' => $this->container['token']->getCSRFToken(),
+        ], [], [], []);
+        (new AgentController($this->container))->disable();
+    }
+
+    public function testDisableRefusesAPersonEvenForAnAdministrator(): void
+    {
+        $bob = $this->container['userModel']->create(['username' => 'bob']);
+        $this->disable($bob);
+        $this->assertSame(1, (int) $this->container['userModel']->getById($bob)['is_active']);
+        $this->assertSame('Not allowed.', $this->container['flash']->getMessage('failure'));
+    }
+
+    public function testDisableReportsAFailedUpdate(): void
+    {
+        $uid = $this->container['userModel']->create(['username' => 'admin.claude']);
+        (new AgentTable($this->container))->insert(1, $uid, 'claude');
+        $users = $this->getMockBuilder(\Kanboard\Model\UserModel::class)
+            ->setConstructorArgs([$this->container])->onlyMethods(['disable'])->getMock();
+        $users->method('disable')->willReturn(false);
+        unset($this->container['userModel']);
+        $this->container['userModel'] = $users;
+        $this->disable($uid);
+        $this->assertSame('', $this->container['flash']->getMessage('success'));
+        $this->assertSame('Unable to disable this agent.', $this->container['flash']->getMessage('failure'));
+    }
+
+    public function testAnAgentSignedInToTheWebCannotCreateAgents(): void
+    {
+        $uid = $this->container['userModel']->create(['username' => 'admin.claude']);
+        (new AgentTable($this->container))->insert(1, $uid, 'claude');
+        $_SESSION['user'] = $this->container['userModel']->getById($uid);
+        $this->post(['csrf_token' => $this->container['token']->getCSRFToken(), 'kind' => 'codex', 'label' => '']);
+        try {
+            (new AgentController($this->container))->create();
+            $this->fail('an agent became an owner');
+        } catch (AccessForbiddenException) {
+            $this->assertSame([], (new AgentTable($this->container))->getByOwner($uid));
+        }
+    }
+
     public function testIconFallsBackToAMonogramWithASandboxingPolicy(): void
     {
         // An uncatalogued kind is never fetched; it gets a generated badge served under a sandbox CSP.

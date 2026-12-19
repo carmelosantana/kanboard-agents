@@ -1,6 +1,7 @@
 <?php
 require_once 'tests/units/Base.php';
 use KanboardTests\units\Base;
+use Kanboard\Core\Controller\AccessForbiddenException;
 use Kanboard\Plugin\Agents\Model\AgentProvisioner;
 use Kanboard\Plugin\Agents\Model\AgentTable;
 use Kanboard\Model\UserModel;
@@ -72,6 +73,22 @@ class AgentProvisionerTest extends Base
         $this->assertTrue($p->canManage($r['agent_user_id'], $ownerId, false));   // owner
         $this->assertFalse($p->canManage($r['agent_user_id'], $otherId, false));  // stranger
         $this->assertTrue($p->canManage($r['agent_user_id'], $otherId, true));    // admin
+        // Only roster agents are manageable: not a person, and not an unknown id, even for an admin.
+        $this->assertFalse($p->canManage($otherId, $ownerId, true));
+        $this->assertFalse($p->canManage(0, $ownerId, true));
+    }
+
+    public function testCreateRefusesAnOwnerThatIsAnAgent(): void
+    {
+        $p = new AgentProvisioner($this->container);
+        $agent = $p->create($this->owner(), 'claude')['agent_user_id'];
+        try {
+            $p->create($agent, 'pi');
+            $this->fail('an agent became an owner');
+        } catch (AccessForbiddenException) {
+            $this->assertSame([], (new AgentTable($this->container))->getByOwner($agent));
+            $this->assertEmpty($this->container['userModel']->getByUsername('carmelo.claude.pi'));
+        }
     }
 
     public function testCreateThrowsAndLeavesNothingWhenTheRosterWriteFails(): void

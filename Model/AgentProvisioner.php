@@ -2,6 +2,7 @@
 namespace Kanboard\Plugin\Agents\Model;
 
 use Kanboard\Core\Base;
+use Kanboard\Core\Controller\AccessForbiddenException;
 use Kanboard\Core\Security\Token;
 use Kanboard\Core\Security\Role;
 
@@ -16,6 +17,10 @@ class AgentProvisioner extends Base
         $owner = $this->userModel->getById($ownerUserId);
         if (empty($owner)) {
             throw new \LogicException('Unknown owner user '.$ownerUserId);
+        }
+        // The roster is one level deep, whoever asks: the web form, the API or MCP.
+        if ((new AgentTable($this->container))->isAgent((int) $ownerUserId)) {
+            throw new AccessForbiddenException(t('An agent cannot own agents.'));
         }
 
         $username = $this->nextUsername($owner['username'], $kind);
@@ -163,8 +168,25 @@ class AgentProvisioner extends Base
         if ($agentUserId === 0 || ! (new AgentTable($this->container))->isAgent($agentUserId)) {
             return ['ok' => false, 'reason' => 'not_agent'];
         }
-        $this->disable($agentUserId);
+        if ($this->disableOwned($agentUserId, (int) $this->userSession->getId(), true) === 'failed') {
+            return ['ok' => false, 'reason' => 'disable_failed'];
+        }
         return ['ok' => true, 'agent_user_id' => $agentUserId];
+    }
+
+    /**
+     * Disable a roster agent for its owner, or for an administrator.
+     * @return string disabled, already_disabled, not_allowed or failed
+     */
+    public function disableOwned(int $agentUserId, int $actorUserId, bool $isAdmin): string
+    {
+        if (! $this->canManage($agentUserId, $actorUserId, $isAdmin)) {
+            return 'not_allowed';
+        }
+        if ((int) ($this->userModel->getById($agentUserId)['is_active'] ?? 0) !== 1) {
+            return 'already_disabled';
+        }
+        return $this->disable($agentUserId) ? 'disabled' : 'failed';
     }
 
     public function disable($agentUserId)
@@ -172,13 +194,11 @@ class AgentProvisioner extends Base
         return $this->userModel->disable((int) $agentUserId);
     }
 
+    /** Only roster agents can be managed, so a crafted link never reaches a person's account. */
     public function canManage($agentUserId, $requesterUserId, $isAdmin)
     {
-        if ($isAdmin) {
-            return true;
-        }
         $row = (new AgentTable($this->container))->getByAgent((int) $agentUserId);
-        return $row !== null && (int) $row['owner_user_id'] === (int) $requesterUserId;
+        return $row !== null && ($isAdmin || (int) $row['owner_user_id'] === (int) $requesterUserId);
     }
 
     public function nextUsername($ownerUsername, $kind)
