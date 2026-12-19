@@ -97,14 +97,22 @@ class Plugin extends Base
         (new \Kanboard\Plugin\Agents\Subscriber\MoveProvenanceSubscriber($this->container))->register();
     }
 
-    public function isMcpProviderEnabled(): bool
+    /** McpServer 0.7.0 asks this for each tool. The handlers check permissions again. */
+    public function isMcpToolEnabled(string $tool): bool
     {
-        return (new Model\McpProvisioning($this->container))->owner() !== null;
+        return (new Model\McpProvisioning($this->container))->isToolEnabled($tool);
     }
 
     public function getMcpHandlers(): array
     {
-        return ['createAgent' => (new Model\McpProvisioning($this->container))->create(...)];
+        $mcp = new Model\McpProvisioning($this->container);
+        return [
+            'listAgents' => $mcp->roster(...),
+            'createAgent' => $mcp->create(...),
+            'disableAgent' => $mcp->disable(...),
+            'wipMoveToDone' => $mcp->wipMoveToDone(...),
+            'wipAssign' => $mcp->wipAssign(...),
+        ];
     }
 
     public function getMcpTokenAccounts(): array
@@ -115,6 +123,6 @@ class Plugin extends Base
     public function getPluginName(): string        { return 'Agents'; }
     public function getPluginDescription(): string { return t('Provision API-only agents, manage their MCP tokens with McpServer, and see their work in progress.'); }
     public function getPluginAuthor(): string      { return 'Carmelo Santana'; }
-    public function getPluginVersion(): string     { return '0.11.0'; }
+    public function getPluginVersion(): string     { return '0.12.0'; }
     public function getCompatibleVersion(): string { return '>=1.2.47'; }
 }

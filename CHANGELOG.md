@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.12.0 — 2026-12-19
+
+**Install McpServer 0.7.0 first.** Earlier versions refuse this release's tool list as a whole, so `agent_create` would disappear until McpServer is updated. Agents still works without McpServer, and existing creation grants carry over.
+
+- New MCP tool `agent_roster` lists your own agents with their state and project counts. Read-only tokens can use it. An agent sees only itself unless its owner allowed that credential to create agents.
+- New MCP tool `agent_disable` disables one agent. It needs the human owner's own credential and a repeated username. Agents can never call it.
+- New MCP tool `wip_fix` applies the one-click fixes of the Work in progress page, with the same checks and comment.
+- `agent_create` now also returns the My Agents link, lists the accepted harnesses in its schema, and refuses once the owner has 50 active agents. My Agents has no such limit.
+- **Allow agent creation** now appears only with McpServer 0.7.0 or later.
+- Fixed: an administrator's disable link could switch off a person's account. Only roster agents can be disabled or given project access from My Agents.
+- Fixed: an agent signed in to the web could create agents of its own. An agent can no longer own agents.
+- Fixed: My Agents and `disableAgent` reported success when disabling failed. The API now returns `disable_failed`.
+- Replaying an upgrade skips existing columns and leaves newer task activity unchanged.
+
 ## 0.11.0 — 2026-12-18
 
 - Owners can allow one named read-write credential per agent to use `agent_create` with McpServer 0.6.1. Schema 6 leaves all clients opted out. New accounts start without tokens or project grants.

@@ -130,13 +130,12 @@ class AgentController extends BaseController
     {
         $this->checkCSRFParam();
         $agentId = $this->request->getIntegerParam('agent_user_id');
-        $p = new AgentProvisioner($this->container);
-        if (! $p->canManage($agentId, $this->userSession->getId(), $this->userSession->isAdmin())) {
-            $this->flash->failure(t('Not allowed.'));
-        } else {
-            $p->disable($agentId);
-            $this->flash->success(t('Agent disabled.'));
-        }
+        $result = (new AgentProvisioner($this->container))->disableOwned($agentId, (int) $this->userSession->getId(), $this->userSession->isAdmin());
+        match ($result) {
+            'not_allowed' => $this->flash->failure(t('Not allowed.')),
+            'failed' => $this->flash->failure(t('Unable to disable this agent.')),
+            default => $this->flash->success(t('Agent disabled.')),
+        };
         $this->response->redirect($this->helper->url->to('AgentController', 'index', ['plugin' => 'Agents']));
     }
 

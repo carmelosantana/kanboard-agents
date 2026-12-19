@@ -48,7 +48,9 @@ class AgentTokenControllerTest extends Base
         require_once PLUGINS_DIR.'/McpServer/Schema/Sqlite.php';
         \Kanboard\Plugin\McpServer\Schema\version_4($this->container['db']->getConnection());
         $loader = $this->createStub(Loader::class);
-        $loader->method('getPlugins')->willReturn(['McpServer' => new McpServer($this->container)]);
+        $loader->method('getPlugins')->willReturn(['McpServer' => new class($this->container) extends McpServer {
+            public function getPluginVersion(): string { return '0.7.0'; } // the version that serves our tools
+        }]);
         $this->container['pluginLoader'] = $loader;
         return new TokenStore($this->container['db']);
     }
@@ -74,9 +76,9 @@ class AgentTokenControllerTest extends Base
         $_SESSION['user'] = $users->getById($this->agent);
         $this->container['mcpServerTokenScope'] = 'write';
         $this->container['mcpServerTokenId'] = $two;
-        self::assertFalse($plugin->isMcpProviderEnabled());
+        self::assertFalse($plugin->isMcpToolEnabled('agent_create'));
         $this->container['mcpServerTokenId'] = $one;
-        self::assertTrue($plugin->isMcpProviderEnabled());
+        self::assertTrue($plugin->isMcpToolEnabled('agent_create'));
         $created = $plugin->getMcpHandlers()['createAgent'](['kind' => 'pi']);
         $user = $users->getById($created['agent_user_id']);
         self::assertSame('app-user', $user['role']);
@@ -88,7 +90,7 @@ class AgentTokenControllerTest extends Base
         self::assertSame(0, (int) $row['all_projects']);
         self::assertSame(0, (int) $row['provision_token_id']);
         $users->disable($this->owner);
-        self::assertFalse($plugin->isMcpProviderEnabled());
+        self::assertFalse($plugin->isMcpToolEnabled('agent_create'));
     }
 
     public function testOnlyAdminsSeeLinksOnActiveRows(): void

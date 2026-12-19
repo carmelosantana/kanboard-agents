@@ -90,6 +90,18 @@ class AgentProcedureTest extends Base
         $this->assertSame(1, (int) $this->container['userModel']->getById($this->owner)['is_active']);
     }
 
+    public function testDisableReportsAFailedUpdate(): void
+    {
+        $this->actAs($this->admin);
+        $a = $this->rpc()->createAgent($this->owner, 'codex', '');
+        $users = $this->getMockBuilder(\Kanboard\Model\UserModel::class)
+            ->setConstructorArgs([$this->container])->onlyMethods(['disable'])->getMock();
+        $users->method('disable')->willReturn(false);
+        unset($this->container['userModel']);
+        $this->container['userModel'] = $users;
+        $this->assertSame(['ok' => false, 'reason' => 'disable_failed'], $this->rpc()->disableAgent($a['agent_user_id']));
+    }
+
     public function testCreateFailureIsARefusalNotAnException(): void
     {
         // Exhaust nextUsername (base + .2..999) so create() throws inside createForApi.

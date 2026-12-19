@@ -198,7 +198,7 @@ try {
     assert.equal(await provision(approved, 'pi'), null);
     assert.equal(await provision(write, 'invalid/kind'), null);
     const created = await provision(write, 'pi');
-    assert.deepEqual(Object.keys(created).sort(), ['agent_user_id', 'username']);
+    assert.deepEqual(Object.keys(created).sort(), ['agent_user_id', 'manage_url', 'username']);
     assert.equal(created.username, 'owner.pi');
     await roster();
     await row('owner.pi').getByRole('link', {name:'MCP tokens'}).click();
