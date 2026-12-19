@@ -1,18 +1,70 @@
 {
     "plugin": "Agents",
-    "version": "0.11.0",
-    "tools": [{
-        "name": "agent_create",
-        "description": "Create one standard agent on your human owner's roster. Only use when a new account is requested. No project grants or credentials are issued. Each successful call creates a distinct account.",
-        "profiles": ["full"],
-        "annotations": {"readOnlyHint": false, "idempotentHint": false},
-        "argumentSchemas": {
-            "kind": {"type": "string", "description": "Harness identifier from My Agents, for example codex, claude or pi."},
-            "label": {"type": "string", "description": "Optional single-line display name, at most 100 bytes."}
+    "version": "0.12.0",
+    "tools": [
+        {
+            "name": "agent_roster",
+            "title": "Agents roster",
+            "description": "List the AI agent accounts on your Agents roster, newest first: username, harness, active state and project counts. An agent sees only itself, unless its owner allowed this credential to create agents. Tokens, project access and adoption are managed by a person at manage_url.",
+            "profiles": ["full"],
+            "readTokens": true,
+            "annotations": {"readOnlyHint": true},
+            "argumentSchemas": {
+                "limit": {"type": "integer", "minimum": 1, "maximum": 50, "description": "Rows to return. Default 25."},
+                "offset": {"type": "integer", "minimum": 0, "description": "Use next_offset from the previous page."}
+            },
+            "actions": [
+                {"name": "list", "handler": "listAgents", "params": {"required": [], "optional": ["limit", "offset"]}, "errors": []}
+            ]
         },
-        "actions": [
-            {"name": "create", "handler": "createAgent", "params": {"required": ["kind"], "optional": ["label"]}, "errors": []}
-        ]
-    }],
+        {
+            "name": "agent_create",
+            "title": "Create an agent account",
+            "description": "Create one standard agent account on your human owner's Agents roster. Only use when a new account is requested. No project access or credentials are issued: a person adds them at manage_url. Each successful call creates a distinct account, so if a result is lost, check agent_roster before retrying.",
+            "profiles": ["full"],
+            "annotations": {"readOnlyHint": false, "idempotentHint": false},
+            "argumentSchemas": {
+                "kind": {
+                    "type": "string",
+                    "description": "Harness the agent runs in.",
+                    "enum": ["claude", "codex", "antigravity", "grok-build", "github-copilot", "amp", "opencode", "droid", "qwen-code", "kiro", "pi", "t3-code", "devin", "roomote", "ollama", "cline", "kilo-code", "aider", "goose", "zed", "warp", "crush", "gemini-cli"]
+                },
+                "label": {"type": "string", "maxLength": 100, "description": "Optional single-line display name, at most 100 bytes."}
+            },
+            "actions": [
+                {"name": "create", "handler": "createAgent", "params": {"required": ["kind"], "optional": ["label"]}, "errors": []}
+            ]
+        },
+        {
+            "name": "agent_disable",
+            "title": "Disable an agent account",
+            "description": "Disable one agent account you own on the Agents roster. It stops working at once and its private projects are closed. Only a Kanboard administrator can enable it again, and the private projects stay closed. Agents cannot call this: it needs the human owner's credential.",
+            "profiles": ["full"],
+            "confirm": "username",
+            "annotations": {"readOnlyHint": false, "destructiveHint": true, "idempotentHint": true},
+            "argumentSchemas": {
+                "username": {"type": "string", "maxLength": 191, "description": "Exact username from agent_roster."}
+            },
+            "actions": [
+                {"name": "disable", "handler": "disableAgent", "params": {"required": ["username"], "optional": []}, "errors": []}
+            ]
+        },
+        {
+            "name": "wip_fix",
+            "title": "Fix a work in progress ticket",
+            "description": "Move a flagged ticket to Done, or assign one that has no owner, and post a comment saying so. These are the one-click fixes of the Agents work in progress page, for tickets from wip where fix.oneclick is true. Use move_to_done for the donesubs and mismatch flags, and assign for noowner. The flag is checked again first: on reason changed, read wip again.",
+            "profiles": ["full", "admin"],
+            "annotations": {"readOnlyHint": false, "idempotentHint": false},
+            "argumentSchemas": {
+                "task_id": {"type": "integer", "minimum": 1},
+                "expected_date_modification": {"type": "integer", "minimum": 0, "description": "date_modification from the wip row."},
+                "assignee_id": {"type": "integer", "minimum": 1, "description": "User id of you, your owner or a roster agent who belongs to the project."}
+            },
+            "actions": [
+                {"name": "move_to_done", "handler": "wipMoveToDone", "params": {"required": ["task_id", "expected_date_modification"], "optional": []}, "errors": []},
+                {"name": "assign", "handler": "wipAssign", "params": {"required": ["task_id", "expected_date_modification", "assignee_id"], "optional": []}, "errors": []}
+            ]
+        }
+    ],
     "errors": {}
 }

@@ -1,7 +1,7 @@
 {
     "name": "Agents",
     "description": "Provision API-only agents, manage their MCP tokens with McpServer, and see their work in progress.",
-    "version": "0.11.0",
+    "version": "0.12.0",
     "author": "Carmelo Santana",
     "homepage": "https://github.com/carmelosantana/kanboard-agents",
     "license": "MIT",
@@ -13,6 +13,11 @@
             "plugin": "Harbor",
             "min_version": "2.3.0",
             "reason": "Applies the suite theme to Kanboard pages that display Agents."
+        },
+        {
+            "plugin": "McpServer",
+            "min_version": "0.7.0",
+            "reason": "Serves the agent roster and work in progress tools, and stores each agent's MCP tokens."
         }
     ]
 }

@@ -19,11 +19,29 @@ Actions taken with the agent's own credentials are attributed to the agent
 (`creator_id`). Newly created agents are `app-user` and are granted
 project access via Kanboard's native project UI (owner adds the agent as a project member).
 
-## Let one client create agents
+## MCP tools
 
-Install McpServer 0.6.1 or later before Agents 0.11.0. Existing credentials
-start with agent creation off. The permission is specific to one read-write
-token per agent. Only its human roster owner can turn it on.
+With **McpServer 0.7.0 or later**, MCP clients get these tools. Install McpServer 0.7.0
+before Agents 0.12.0: earlier versions refuse the whole tool list.
+
+| Tool | What it does | Who may call it |
+| --- | --- | --- |
+| `agent_roster` | `list`: your agents, newest first, with harness, state and project counts | Any signed-in account, read-only tokens included. An agent sees only itself, unless its owner allowed that credential to create agents |
+| `agent_create` | `create`: one new agent on the owner's roster | Only a credential the human owner allowed, see below |
+| `agent_disable` | `disable`: switch off one agent. `confirm` must repeat the username | Only the human owner, with their own read-write token |
+| `wip_fix` | `move_to_done` and `assign`: the one-click fixes from [Work in progress](#work-in-progress-view-030) | Whoever may apply the same fix on that page |
+
+Tokens, project access, the creation permission and adoption stay in **My Agents**. No tool
+returns a credential, and each tool that a credential cannot use is left out of its tool list.
+
+Disabling cannot be undone by the owner. Only an administrator can enable the account again, and
+the agent's private projects stay closed. Its MCP tokens are refused while it is disabled but are
+not revoked, so revoke them first if the account may be enabled later.
+
+### Let one client create agents
+
+Existing credentials start with agent creation off. The permission is specific to one
+read-write token per agent. Only its human roster owner can turn it on.
 
 1. Connect directly to `/mcp`. Call `whoami` and match `credential.id` to the
    number in **My Agents → MCP tokens** for that account. Use separate
@@ -32,17 +50,19 @@ token per agent. Only its human roster owner can turn it on.
    If the token page is unavailable for an older agent, an administrator must
    first grant you token management for it.
 3. Call `agent_create` with `{"action":"create","kind":"pi","label":"QA"}`.
-   Each successful call creates a distinct account. Check the roster before
-   retrying a request whose result is unknown.
-4. The result contains only the new username and user ID. The new agent belongs
-   to the human owner, starts as an app user and has no project grants, personal
+   Each successful call creates a distinct account. If a result is lost, check
+   `agent_roster` before retrying: the newest agent comes first.
+4. The result contains the new username, its user ID and the My Agents link. The new agent
+   belongs to the human owner, starts as an app user and has no project grants, personal
    API token, MCP credentials or permission to provision others. Use **My Agents**
    to issue credentials and share projects separately.
+
+`agent_create` refuses once the owner has 50 active agents. My Agents has no limit.
 
 **Stop agent creation** removes permission without disconnecting that client.
 Selecting another token replaces the grant. Rotation requires a new grant.
 Withdrawal of owner access clears it. Revoked and expired credentials cannot
-use the tool. The normal read-only, core and admin catalogs exclude it.
+use the tool. The read-only, core and admin catalogs exclude it.
 
 ## Work in progress view (0.3.0)
 
@@ -95,7 +115,7 @@ as an error.
 - `getAgents(owner_user_id = 0)` → `{ok: true, agents: [{agent_user_id, username, name, owner_user_id,
   kind, is_active}]}`; `0` lists every owner. No token or password is included. Reason: `forbidden`.
 - `disableAgent(agent_user_id)` → `{ok: true, agent_user_id}`. Reasons: `forbidden`, `not_agent`
-  (only roster agents can be disabled, so it never locks out a human).
+  (only roster agents can be disabled, so it never locks out a human), `disable_failed`.
 
 ## 0.3.3 — Time missing on
 

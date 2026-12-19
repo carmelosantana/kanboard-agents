@@ -108,7 +108,7 @@ final class AgentTokenController extends BaseController
     {
         return $agent['owner_allowed'] && (int) $this->userSession->getId() === $agent['owner_user_id']
             && ! (new \Kanboard\Plugin\Agents\Model\AgentTable($this->container))->isAgent($agent['owner_user_id'])
-            && version_compare($this->pluginLoader->getPlugins()['McpServer']->getPluginVersion(), '0.6.1', '>=');
+            && version_compare($this->pluginLoader->getPlugins()['McpServer']->getPluginVersion(), '0.7.0', '>=');
     }
 
     public function provision(): void
