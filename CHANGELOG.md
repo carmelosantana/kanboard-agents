@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.12.0 — Unreleased
+## 0.12.0 — 2026-12-19
 
 **Install McpServer 0.7.0 first.** Earlier versions refuse this release's tool list as a whole, so `agent_create` would disappear until McpServer is updated. Agents still works without McpServer, and existing creation grants carry over.
 
