@@ -44,7 +44,8 @@ class WipFixService extends Base
         }
         $task = $this->taskFinderModel->getById($taskId);
         if (empty($task)) {
-            return self::no('not_flagged');
+            // Same answer as a task in a hidden project, so ids cannot be probed.
+            return self::no('forbidden');
         }
         $pid = (int) $task['project_id'];
         $scope = (new WipScope($this->container))->resolve(null, 'all', [$pid]);

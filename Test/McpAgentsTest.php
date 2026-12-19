@@ -377,6 +377,7 @@ class McpAgentsTest extends Base
         $mine = $this->flagged($pid, $this->alice);
         $foreign = $this->flagged($this->project('Hidden', [$this->bob => Role::PROJECT_MEMBER]), $this->alice);
         $this->denied('wipMoveToDone', $foreign); // not a member
+        $this->denied('wipMoveToDone', ['task_id' => 2147483647] + $foreign); // unknown ids answer like foreign ones
         $this->actAs($this->bob);
         $this->denied('wipMoveToDone', $mine); // someone else's ticket
         $this->signIn($this->codex);
