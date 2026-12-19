@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# KB_IMAGE=<local Kanboard Alpine image> bash Test/e2e/agent-tokens.sh /path/to/McpServer-0.6.1.zip [Agents.zip]
+# KB_IMAGE=<local Kanboard Alpine image> bash Test/e2e/agent-tokens.sh /path/to/McpServer-0.7.0.zip [Agents.zip]
 # Use absolute ZIP paths. Without the second ZIP, test this checkout.
 # Requires the suite's testing/entrypoint-dev.sh, Docker, Node and Playwright Chromium.
 # Set PLUGINS to the suite root or PLAYWRIGHT to a local module path if needed.
