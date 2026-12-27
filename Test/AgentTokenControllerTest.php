@@ -40,7 +40,7 @@ class AgentTokenControllerTest extends Base
         $this->container['response'] = $response;
     }
 
-    private function enableMcp(): TokenStore
+    private function enableMcp(string $version = '0.7.0'): TokenStore
     {
         if (! class_exists(TokenStore::class)) {
             $this->markTestSkipped('Requires the optional McpServer 0.5.0 plugin.');
@@ -48,8 +48,9 @@ class AgentTokenControllerTest extends Base
         require_once PLUGINS_DIR.'/McpServer/Schema/Sqlite.php';
         \Kanboard\Plugin\McpServer\Schema\version_4($this->container['db']->getConnection());
         $loader = $this->createStub(Loader::class);
-        $loader->method('getPlugins')->willReturn(['McpServer' => new class($this->container) extends McpServer {
-            public function getPluginVersion(): string { return '0.7.0'; } // the version that serves our tools
+        $loader->method('getPlugins')->willReturn(['McpServer' => new class($this->container, $version) extends McpServer {
+            public function __construct($container, private string $served) { parent::__construct($container); }
+            public function getPluginVersion(): string { return $this->served; } // 0.7.0 is the first that serves our tools
         }]);
         $this->container['pluginLoader'] = $loader;
         return new TokenStore($this->container['db']);
@@ -159,6 +160,28 @@ class AgentTokenControllerTest extends Base
         $_SESSION['user'] = $users->getById(1);
         $this->container['db']->table('users')->eq('id', $this->agent)->update(['role' => 'app-admin']);
         $this->assertForbidden(fn () => $this->request($params)->index());
+    }
+
+    public function testMachinesIsLinkedOnlyWhenMcpServerHasIt(): void
+    {
+        $this->enableMcp('0.8.0');
+        (new AgentController($this->container))->index();
+        $this->assertStringNotContainsString('MachineController', $this->html);
+        $this->enableMcp('0.9.0');
+        (new AgentController($this->container))->index();
+        $this->assertMatchesRegularExpression('/MachineController[^"]*plugin=McpServer[^>]*>Machines<\/a>/', $this->html);
+    }
+
+    public function testRevokingATokenThatMayCreateAgentsWarnsFirst(): void
+    {
+        $store = $this->enableMcp();
+        $creator = $store->issue($this->agent, 'creator', 'write', null)['id'];
+        $other = $store->issue($this->agent, 'other', 'write', null)['id'];
+        $this->container['db']->table('agents')->eq('agent_user_id', $this->agent)->update(['provision_token_id' => $creator]);
+        $this->request(['agent_user_id' => $this->agent, 'token_id' => $other])->confirmRevoke();
+        $this->assertStringNotContainsString('can create agents', $this->html);
+        $this->request(['agent_user_id' => $this->agent, 'token_id' => $creator])->confirmRevoke();
+        $this->assertStringContainsString('This token can create agents. A machine key cannot take that over.', $this->html);
     }
 
     public function testStandaloneInstallHasNoTokenLink(): void

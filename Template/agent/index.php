@@ -35,6 +35,9 @@
 </form>
 <?php endif ?>
 
+<?php if (! empty($machines)): ?>
+<p><?= $this->url->link(t('Machines'), 'MachineController', 'index', ['plugin' => 'McpServer']) ?>: <?= t('connect a computer with one key for the agents you tick.') ?></p>
+<?php endif ?>
 <div class="agents-table">
 <table class="table-striped">
     <tr><th><?= t('Agent') ?></th><th><?= t('Kind') ?></th><?= $is_admin ? '<th>'.t('Owner').'</th>' : '' ?><th><?= t('Projects') ?></th><th><?= t('Status') ?></th><th><?= t('Actions') ?></th></tr>
