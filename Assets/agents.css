@@ -45,3 +45,4 @@
     .agents-token-page td[data-label]{justify-content:space-between}
     .agents-token-page td[data-label]::before{content:attr(data-label);font-weight:600;flex:none}
 }
+.agents-machines a{text-decoration:underline}

@@ -36,7 +36,7 @@
 <?php endif ?>
 
 <?php if (! empty($machines)): ?>
-<p><a style="text-decoration: underline" href="<?= $this->url->href('MachineController', 'index', ['plugin' => 'McpServer']) ?>"><?= t('Machines') ?></a>: <?= t('connect a computer with one key for the agents you tick.') ?></p>
+<p class="agents-machines"><a href="<?= $this->url->href('MachineController', 'index', ['plugin' => 'McpServer']) ?>"><?= t('Machines') ?></a>: <?= t('connect a computer with one key for the agents you tick.') ?></p>
 <?php endif ?>
 <div class="agents-table">
 <table class="table-striped">
