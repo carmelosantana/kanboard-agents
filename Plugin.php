@@ -129,6 +129,6 @@ class Plugin extends Base
     public function getPluginName(): string        { return 'Agents'; }
     public function getPluginDescription(): string { return t('Provision API-only agents, manage their MCP tokens with McpServer, and see their work in progress.'); }
     public function getPluginAuthor(): string      { return 'Carmelo Santana'; }
-    public function getPluginVersion(): string     { return '0.12.0'; }
+    public function getPluginVersion(): string     { return '0.13.0'; }
     public function getCompatibleVersion(): string { return '>=1.2.47'; }
 }

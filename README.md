@@ -154,6 +154,14 @@ Open the avatar menu → **My Agents**, pick a kind and choose **Create agent**.
 For JSON-RPC, save the username and personal API token shown once on this page.
 Use them with the displayed `/jsonrpc.php` endpoint.
 
+### Connect a computer with one key
+
+With McpServer 0.9.0 or later, open **Profile → Machines** (linked from My Agents), name the computer and tick the
+agents that work on it. They share one key there and each keeps its own name. See
+[Connect a computer and its agents](https://github.com/carmelosantana/kanboard-mcp-server#connect-a-computer-and-its-agents).
+Only agents whose MCP tokens you may manage are listed. Machine keys cannot create agents: that permission stays with
+one named MCP token.
+
 ### Manage MCP tokens
 
 With **McpServer 0.5.0 or later** enabled, open **My Agents → MCP tokens** on an active
