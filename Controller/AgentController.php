@@ -36,6 +36,7 @@ class AgentController extends BaseController
             'is_admin' => $isAdmin,
             'mcp_tokens' => $tokens->accounts(),
             'mcp_tokens_enabled' => $tokens->available(),
+            'machines' => $tokens->available('0.9.0'),
             'users'    => $isAdmin ? $this->userModel->getActiveUsersList() : [],
             'custom_kinds' => $isAdmin ? $this->customKinds($rows) : [],
         ]));

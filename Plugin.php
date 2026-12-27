@@ -120,9 +120,15 @@ class Plugin extends Base
         return array_column((new Model\AgentTokens($this->container))->accounts(), 'username', 'id');
     }
 
+    /** McpServer 0.9.0 asks this on every call made with a machine key, and for the agents its Machines page offers. */
+    public function getMachineKeyAccounts(int $ownerId, ?int $agentId = null): array
+    {
+        return (new Model\AgentTokens($this->container))->machineAccounts($ownerId, $agentId);
+    }
+
     public function getPluginName(): string        { return 'Agents'; }
     public function getPluginDescription(): string { return t('Provision API-only agents, manage their MCP tokens with McpServer, and see their work in progress.'); }
     public function getPluginAuthor(): string      { return 'Carmelo Santana'; }
-    public function getPluginVersion(): string     { return '0.12.0'; }
+    public function getPluginVersion(): string     { return '0.13.0'; }
     public function getCompatibleVersion(): string { return '>=1.2.47'; }
 }

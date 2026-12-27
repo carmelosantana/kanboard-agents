@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.13.0 — 2026-12-27
+
+**Install McpServer 0.9.0 first** to use machine keys. Agents still works without it, and MCP tokens are unchanged.
+
+- Tells McpServer which agents one computer's key may act as: active agents that the key's owner owns and may manage. Never a person, an administrator or someone else's agent.
+- My Agents links to **Profile → Machines**, where one key serves all the agents you tick on a computer.
+- Revoking the credential that may create agents now says so first, because the permission goes with it.
+
 ## 0.12.0 — 2026-12-19
 
 **Install McpServer 0.7.0 first.** Earlier versions refuse this release's tool list as a whole, so `agent_create` would disappear until McpServer is updated. Agents still works without McpServer, and existing creation grants carry over.
