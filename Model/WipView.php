@@ -212,6 +212,15 @@ class WipView extends Base
         ];
     }
 
+    /**
+     * Any project member can write the stored value, and the page offers it for pasting into a terminal. So only
+     * plain ids pass: nothing a shell would act on, no new line, and no leading dash that would make it an option.
+     */
+    public static function isSessionId(mixed $value): bool
+    {
+        return is_string($value) && preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/D', $value) === 1;
+    }
+
     public static function location(array $meta): ?array
     {
         if (! isset($meta['loc_state'])) {

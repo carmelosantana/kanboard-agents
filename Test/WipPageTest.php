@@ -190,4 +190,51 @@ class WipPageTest extends Base
         $this->assertStringContainsString('closed early', $shown);
         $this->assertSame(2, $view->flaggedCount());
     }
+
+    /** @return list<string> what each copy button puts on the clipboard */
+    private function copied(string $sessionId): array
+    {
+        $task = $this->task($this->pid, 'In progress', $this->claude, 'located');
+        $this->container['taskMetadataModel']->save($task, [
+            'loc_state' => 'ended', 'loc_host' => 'laptop', 'loc_session_id' => $sessionId,
+        ]);
+        preg_match_all('/data-copy="([^"]*)"/', $this->render('queue'), $matches);
+
+        return array_map(static fn (string $value): string => html_entity_decode($value, ENT_QUOTES), $matches[1]);
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('sessionIds')]
+    public function testASessionIdCanBeCopied(string $sessionId): void
+    {
+        $this->assertSame([$sessionId, 'claude --resume '.$sessionId], $this->copied($sessionId));
+    }
+
+    public static function sessionIds(): iterable
+    {
+        yield 'uuid' => ['0f9b1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d'];
+        yield 'short name' => ['codex-4821'];
+        yield 'dots and underscores' => ['run_12.b'];
+    }
+
+    /** Any project member can write this value, and the copied text is pasted into a terminal. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('notSessionIds')]
+    public function testAnythingElseGetsNoCopyButton(string $value): void
+    {
+        $this->assertSame([], $this->copied($value));
+    }
+
+    public static function notSessionIds(): iterable
+    {
+        yield 'second command' => ['fixture; printf clipboard_probe'];
+        yield 'substitution' => ['$(printf clipboard_probe)'];
+        yield 'backticks' => ['`printf clipboard_probe`'];
+        yield 'pipe' => ['a|b'];
+        yield 'new line' => ["fixture\nprintf clipboard_probe"];
+        yield 'new line at the end' => ["fixture\n"];
+        yield 'option' => ['--dangerously-skip-permissions'];
+        yield 'space' => ['a b'];
+        yield 'quote' => ["a'b"];
+        yield 'windows variable' => ['%PATH%'];
+        yield 'too long' => [str_repeat('a', 129)];
+    }
 }

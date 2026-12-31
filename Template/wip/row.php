@@ -22,7 +22,7 @@ $who = '<span class="agents-wip-who agents-wip-'.$e($row['owner_kind']).'">'.$e(
 $loc = $row['fix']['location'];
 if ($loc !== null) {
     $who .= '<div><span class="agents-wip-loc agents-wip-loc-'.$e($loc['state']).'">'.$e($loc['state']).' · '.$e($loc['host']).'</span>';
-    if (! empty($loc['session_id'])) {
+    if (\Kanboard\Plugin\Agents\Model\WipView::isSessionId($loc['session_id'])) {
         $who .= ' <button type="button" class="agents-wip-copy" data-copy="'.$e($loc['session_id']).'" title="'.t('Copy session id').'">⧉ id</button>'
               .' <button type="button" class="agents-wip-copy" data-copy="'.$e('claude --resume '.$loc['session_id']).'" title="'.t('Copy resume command').'">⧉ resume</button>';
     }

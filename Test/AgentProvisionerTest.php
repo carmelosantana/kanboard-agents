@@ -119,4 +119,18 @@ class AgentProvisionerTest extends Base
         $this->assertEmpty($this->container['userModel']->getByUsername('carmelo.claude'));
         $this->assertSame([], (new AgentTable($this->container))->getAll());
     }
+
+    /** With DEBUG on, core writes every value that goes through the query builder to its log. */
+    public function testTheApiTokenNeverReachesTheQueryLog(): void
+    {
+        $ownerId = $this->owner();
+        $db = $this->container['db'];
+        $db->getStatementHandler()->withLogging();
+
+        $token = (new AgentProvisioner($this->container))->create($ownerId, 'claude')['token'];
+
+        $log = implode("\n", $db->getLogMessages());
+        $this->assertStringContainsString('carmelo.claude', $log, 'Values are being logged.');
+        $this->assertStringNotContainsString($token, $log);
+    }
 }

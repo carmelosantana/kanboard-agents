@@ -3,6 +3,8 @@
 ## 0.13.1 — 2026-12-31
 
 - Pages load faster. The flagged-work badge is counted once a minute for each person instead of on every page. The Work in progress page always shows, and updates, the current number.
+- The copy buttons for a session appear only when its id is a plain one: letters, digits, dots, dashes and underscores.
+- A new agent's API token stays out of Kanboard's debug log.
 
 ## 0.13.0 — 2026-12-27
 

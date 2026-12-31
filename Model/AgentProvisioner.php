@@ -41,7 +41,7 @@ class AgentProvisioner extends Base
             }
 
             $token = $issueApiToken ? Token::getToken() : null;
-            if ($issueApiToken && ! $this->db->table(\Kanboard\Model\UserModel::TABLE)->eq('id', $agentId)->update(['api_access_token' => $token])) {
+            if ($issueApiToken && ! $this->storeApiToken((int) $agentId, $token)) {
                 throw new \RuntimeException('Failed to set the API token of agent user '.$username);
             }
 
@@ -60,6 +60,16 @@ class AgentProvisioner extends Base
         }
 
         return ['agent_user_id' => (int) $agentId, 'username' => $username, 'token' => $token];
+    }
+
+    /** Straight through PDO: the query builder logs every value when Kanboard's DEBUG is on. */
+    private function storeApiToken(int $agentId, #[\SensitiveParameter] string $token): bool
+    {
+        $statement = $this->db->getConnection()->prepare(
+            'UPDATE '.\Kanboard\Model\UserModel::TABLE.' SET api_access_token = ? WHERE id = ?'
+        );
+
+        return $statement->execute([$token, $agentId]) && $statement->rowCount() === 1;
     }
 
     /**
