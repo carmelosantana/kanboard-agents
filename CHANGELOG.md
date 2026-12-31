@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.13.1 — unreleased
+## 0.13.1 — 2026-12-31
 
 - Pages load faster. The flagged-work badge is counted once a minute for each person instead of on every page. The Work in progress page always shows, and updates, the current number.
 
