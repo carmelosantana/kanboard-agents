@@ -22,7 +22,10 @@ class WipController extends BaseController
     public function index()
     {
         $view = $this->request->getStringParam('view') === 'owners' ? 'owners' : 'queue';
-        [$env, $scope] = (new WipView($this->container))->build(null, 'all', null, true);
+        $wip = new WipView($this->container);
+        [$env, $scope] = $wip->build(null, 'all', null, true);
+        // A fix comes back here, so the badge above this page agrees with it at once.
+        $wip->keepFlaggedCount($env['summary']['flagged']);
 
         $fix = new WipFixService($this->container);
         $assignees = [];

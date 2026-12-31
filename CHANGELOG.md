@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.1 — unreleased
+
+- Pages load faster. The flagged-work badge is counted once a minute for each person instead of on every page. The Work in progress page always shows, and updates, the current number.
+
 ## 0.13.0 — 2026-12-27
 
 **Install McpServer 0.9.0 first** to use machine keys. Agents still works without it, and MCP tokens are unchanged.

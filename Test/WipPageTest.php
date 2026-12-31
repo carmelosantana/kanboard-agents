@@ -104,7 +104,7 @@ class WipPageTest extends Base
         $this->assertSame(0, $view->flaggedCount());
         $this->assertSame('', trim($this->container['template']->render('Agents:layout/badge', ['wip_flagged' => 0])));
         $this->board();
-        $this->assertSame(2, $view->flaggedCount());
+        $this->assertSame(2, $view->flaggedCount(time() + 60));
         $badge = $this->container['template']->render('Agents:layout/badge', ['wip_flagged' => 2]);
         $this->assertStringContainsString('2 flagged', $badge);
         $this->assertStringContainsString('agents-wip-badge-bar', $badge);
@@ -123,5 +123,71 @@ class WipPageTest extends Base
         $this->assertSame('', trim($this->container['template']->render('Agents:layout/badge', ['wip_flagged' => 0, 'wip_in_header' => true])));
         $this->actAsAppToken();
         $this->assertSame(0, $view->flaggedCount());
+    }
+
+    public function testTheBadgeIsCountedOnceAMinuteForEachViewer(): void
+    {
+        $view = new WipView($this->container);
+        $this->board();
+        $now = time();
+        $this->assertSame(2, $view->flaggedCount($now));
+
+        $this->task($this->pid, 'In progress', 0, 'one more nobody owns');
+        $before = $this->container['db']->getStatementHandler()->getNbQueries();
+        $this->assertSame(2, (new WipView($this->container))->flaggedCount($now + 59), 'the next pages reuse the count');
+        $this->assertSame($before, $this->container['db']->getStatementHandler()->getNbQueries());
+        $this->assertSame(3, $view->flaggedCount($now + 60));
+
+        // The same browser can change hands without a new session.
+        $this->actAs($this->user('visitor'));
+        $this->assertSame(0, $view->flaggedCount($now + 61));
+        $this->actAs($this->carmelo);
+        $this->assertSame(3, $view->flaggedCount($now + 62));
+    }
+
+    public function testNothingFlaggedIsRememberedToo(): void
+    {
+        $view = new WipView($this->container);
+        $now = time();
+        $this->assertSame(0, $view->flaggedCount($now));
+        $before = $this->container['db']->getStatementHandler()->getNbQueries();
+        $this->assertSame(0, $view->flaggedCount($now + 30));
+        $this->assertSame($before, $this->container['db']->getStatementHandler()->getNbQueries());
+    }
+
+    public function testAFailedCountIsNotRemembered(): void
+    {
+        $view = new class($this->container) extends WipView {
+            public bool $broken = true;
+
+            public function flags($ownerUserId = null, $scope = 'all', $projectIds = null, $includeUnflagged = false, $closedLookbackDays = null, ?int $now = null): array
+            {
+                return $this->broken ? throw new \RuntimeException('no such table') : parent::flags();
+            }
+        };
+        $this->board();
+        $this->assertSame(0, $view->flaggedCount());
+        $view->broken = false;
+        $this->assertSame(2, $view->flaggedCount());
+    }
+
+    /** The page has just counted: a fix made there must not leave the old number above it. */
+    public function testTheWorkPageRefreshesTheBadge(): void
+    {
+        $view = new WipView($this->container);
+        $this->assertSame(0, $view->flaggedCount());
+        $this->board();
+        $this->assertSame(0, $view->flaggedCount());
+
+        $shown = '';
+        $this->container['request'] = new \Kanboard\Core\Http\Request($this->container, [], [], [], [], []);
+        $this->container['response'] = $this->getMockBuilder(\Kanboard\Core\Http\Response::class)
+            ->setConstructorArgs([$this->container])->onlyMethods(['html'])->getMock();
+        $this->container['response']->expects($this->once())->method('html')
+            ->willReturnCallback(function (string $html) use (&$shown): void { $shown = $html; });
+        (new \Kanboard\Plugin\Agents\Controller\WipController($this->container))->index();
+
+        $this->assertStringContainsString('closed early', $shown);
+        $this->assertSame(2, $view->flaggedCount());
     }
 }

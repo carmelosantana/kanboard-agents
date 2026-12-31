@@ -1,6 +1,6 @@
 {
     "plugin": "Agents",
-    "version": "0.13.0",
+    "version": "0.13.1",
     "tools": [
         {
             "name": "agent_roster",

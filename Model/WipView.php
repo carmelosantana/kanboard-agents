@@ -10,6 +10,9 @@ class WipView extends Base
     const ROLE_LABELS = ['in_progress' => 'In progress', 'ready' => 'Ready', 'done' => 'Done'];
     const MAX_LOOKBACK_DAYS = 365;
 
+    private const BADGE_KEY = 'agents_wip_badge';
+    private const BADGE_SECONDS = 60;
+
     /** The getWipFlags envelope. Params are untyped RPC input; malformed ones throw InvalidArgumentException. */
     public function flags($ownerUserId = null, $scope = 'all', $projectIds = null, $includeUnflagged = false, $closedLookbackDays = null, ?int $now = null): array
     {
@@ -17,18 +20,37 @@ class WipView extends Base
     }
 
     /** The header badge: flagged rows in the caller's own view. 0 when logged out or on any failure,
-     *  so a WIP bug never takes down every page. */
-    public function flaggedCount(): int
+     *  so a WIP bug never takes down every page. Counting reads every open ticket the viewer can see, so the
+     *  number is kept in the viewer's own session for a minute instead of being worked out for each page. */
+    public function flaggedCount(?int $now = null): int
     {
         if (! $this->userSession->isLogged()) {
             return 0;
         }
+        $now ??= time();
+        $kept = session_get(self::BADGE_KEY);
+        if (is_array($kept) && $kept['viewer'] === (int) $this->userSession->getId() && $kept['until'] > $now) {
+            return $kept['count'];
+        }
         try {
-            return (int) $this->flags()['summary']['flagged'];
+            $count = (int) $this->flags()['summary']['flagged'];
+            $this->keepFlaggedCount($count, $now);
+
+            return $count;
         } catch (\Throwable $e) {
             $this->logger->error('Agents WIP badge: '.$e->getMessage());
             return 0;
         }
+    }
+
+    /** Hands the badge a number that was just worked out for the viewer. */
+    public function keepFlaggedCount(int $count, ?int $now = null): void
+    {
+        session_set(self::BADGE_KEY, [
+            'viewer' => (int) $this->userSession->getId(),
+            'count' => $count,
+            'until' => ($now ?? time()) + self::BADGE_SECONDS,
+        ]);
     }
 
     /** @return array{0: array, 1: array} the envelope and the resolved WipScope */
