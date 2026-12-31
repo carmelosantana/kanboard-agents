@@ -12,7 +12,7 @@ class WipFixService extends Base
     /** action => the flags that justify it */
     const ACTIONS = ['move_to_done' => ['donesubs', 'mismatch'], 'assign' => ['noowner']];
 
-    /** oneClickable()'s permission memo: "pid:action:flag:column" => bool */
+    /** oneClickable()'s permission memo: "pid:action:flag:column:owner" => bool */
     private array $mayFix = [];
     /** callerAssignees()' memo: the caller's own WipScope */
     private ?array $callerScope = null;
@@ -87,7 +87,7 @@ class WipFixService extends Base
             if (! isset($candidates[$assignee])) {
                 return self::no('invalid_assignee');
             }
-            if (! $this->mayChange('assign', $flag, $pid, (int) $task['column_id'], null)) {
+            if (! $this->mayChange('assign', $flag, $task, null)) {
                 return self::no('forbidden');
             }
             $this->taskModificationModel->update(['id' => $taskId, 'owner_id' => $assignee]);
@@ -97,7 +97,7 @@ class WipFixService extends Base
                 return self::no('no_done_column');
             }
             $done = $columns[$pid]['done'][0];
-            if (! $this->mayChange('move_to_done', $flag, $pid, (int) $task['column_id'], $done)) {
+            if (! $this->mayChange('move_to_done', $flag, $task, $done)) {
                 return self::no('forbidden');
             }
             $swimlane = (int) $task['swimlane_id'];
@@ -150,9 +150,9 @@ class WipFixService extends Base
         if (! $this->userSession->isLogged() || ! self::mayFixOwner($fact['owner_id'], $this->callerScope())) {
             return false;
         }
-        // Permissions depend only on (project, action, flag, source column): cached, as the badge runs this on every page.
-        $key = $pid.':'.$action.':'.$flag.':'.$fact['column_id'];
-        return $this->mayFix[$key] ??= $this->mayWrite($pid) && $this->mayChange($action, $flag, $pid, $fact['column_id'], $done);
+        // Permissions depend only on (project, action, flag, source column, owner): cached, as a view can hold many rows.
+        $key = implode(':', [$pid, $action, $flag, $fact['column_id'], $fact['owner_id']]);
+        return $this->mayFix[$key] ??= $this->mayWrite($pid) && $this->mayChange($action, $flag, $fact, $done);
     }
 
     /**
@@ -230,17 +230,17 @@ class WipFixService extends Base
     }
 
     /**
-     * Custom project roles: core's own assignee / move / close restriction checks, as its controllers
-     * use them. $done is the target Done column (move_to_done only).
+     * Custom project roles: core's own update / assignee / move / close restriction checks, as its controllers
+     * use them. $task is a task or a WipView::fact(); $done is the target Done column (move_to_done only).
      */
-    private function mayChange(string $action, string $flag, int $projectId, int $srcColumnId, ?int $done): bool
+    private function mayChange(string $action, string $flag, array $task, ?int $done): bool
     {
         $role = $this->helper->projectRole;
         if ($action === 'assign') {
-            return $role->canChangeAssignee(['project_id' => $projectId]);
+            return $role->canUpdateTask($task) && $role->canChangeAssignee($task);
         }
-        return $role->canMoveTask($projectId, $srcColumnId, $done)
-            && ($flag !== 'donesubs' || $role->canChangeTaskStatusInColumn($projectId, $done));
+        return $role->canMoveTask($task['project_id'], $task['column_id'], $done)
+            && ($flag !== 'donesubs' || $role->canChangeTaskStatusInColumn($task['project_id'], $done));
     }
 
     /** Read visibility is not write permission: app-admin, or a project role other than viewer. */

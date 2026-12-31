@@ -187,6 +187,14 @@ class WipViewTest extends Base
         $this->assertSame(['noowner', false], [$rows[$t]['action'], $rows[$t]['oneclick']]);
     }
 
+    public function testCustomRoleUpdateRestrictionTurnsNoOwnerOneClickOff(): void
+    {
+        $t = $this->task($this->pid, 'In progress');
+        $this->restrictedRole('own-only', ProjectRoleRestrictionModel::RULE_TASK_UPDATE_ASSIGNED);
+        $rows = array_column($this->rpc()['rows'], 'fix', 'task_id');
+        $this->assertSame(['noowner', false], [$rows[$t]['action'], $rows[$t]['oneclick']]);
+    }
+
     // N3: the No-owner hint uses the caller's own assignable set, the one applyWipFix checks, not the viewed owner's.
     public function testNoOwnerHintUsesTheCallersAssigneesNotTheViewedOwners(): void
     {

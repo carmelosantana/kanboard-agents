@@ -227,6 +227,20 @@ class WipFixServiceTest extends Base
         $this->assertSame(0, (int) $this->task_($t)['owner_id']);
     }
 
+    /** "Can only update their own tasks" covers giving a ticket an owner, as on Kanboard's own pages. */
+    public function testCustomRoleUpdateRestrictionIsHonoured(): void
+    {
+        $t = $this->task($this->pid, 'In progress');
+        $roleId = $this->container['projectRoleModel']->create($this->pid, 'own-only');
+        $this->container['projectRoleRestrictionModel']->create($this->pid, $roleId, ProjectRoleRestrictionModel::RULE_TASK_UPDATE_ASSIGNED);
+        $this->container['projectUserRoleModel']->changeUserRole($this->pid, $this->carmelo, 'own-only');
+        foreach ([$this->claude, $this->carmelo] as $assignee) {
+            $this->assertSame(['ok' => false, 'reason' => 'forbidden'], $this->fix($t, 'assign', $assignee));
+        }
+        $this->assertSame(0, (int) $this->task_($t)['owner_id']);
+        $this->assertSame([], $this->container['commentModel']->getAll($t));
+    }
+
     public function testAdminWhoIsNotAMemberMayFix(): void
     {
         $admin = $this->user('boss', Role::APP_ADMIN);
