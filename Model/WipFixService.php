@@ -240,7 +240,34 @@ class WipFixService extends Base
             return $role->canUpdateTask($task) && $role->canChangeAssignee($task);
         }
         return $role->canMoveTask($task['project_id'], $task['column_id'], $done)
+            && $this->mayMoveForItsOwner($task, $done)
             && ($flag !== 'donesubs' || $role->canChangeTaskStatusInColumn($task['project_id'], $done));
+    }
+
+    /**
+     * A custom role's column moves can be limited to the caller's own tasks. canMoveTask() leaves that out: the board
+     * applies it through isSortableColumn(), which stops at the first rule about the column. So ask both that and the
+     * rules for this very move, which work in both directions.
+     */
+    private function mayMoveForItsOwner(array $task, int $done): bool
+    {
+        $src = (int) $task['column_id'];
+        if ($src === $done || (int) $task['owner_id'] === (int) $this->userSession->getId()) {
+            return true;
+        }
+        $pid = (int) $task['project_id'];
+        $helper = $this->helper->projectRole;
+        $role = $helper->getProjectUserRole($pid);
+        if (! $this->role->isCustomProjectRole($role)) {
+            return true;
+        }
+        foreach ($this->columnMoveRestrictionCacheDecorator->getSortableColumns($pid, $role) as $rule) {
+            $columns = [(int) $rule['src_column_id'], (int) $rule['dst_column_id']];
+            if ((int) $rule['only_assigned'] === 1 && in_array($src, $columns, true) && in_array($done, $columns, true)) {
+                return false;
+            }
+        }
+        return $helper->isSortableColumn($pid, $src, (int) $task['owner_id']);
     }
 
     /** Read visibility is not write permission: app-admin, or a project role other than viewer. */

@@ -170,6 +170,19 @@ class WipViewTest extends Base
         $this->assertSame(['mismatch', false], [$rows[$t]['action'], $rows[$t]['oneclick']]);
     }
 
+    public function testCustomRoleThatMovesOnlyItsOwnTasksSeesOneClickOnlyOnThose(): void
+    {
+        $own = $this->closedOutsideDone();
+        $agents = $this->task($this->pid, 'In progress', $this->claude);
+        $this->subtask($agents, 'a', 2);
+        $roleId = $this->container['projectRoleModel']->create($this->pid, 'own-moves');
+        $this->container['columnMoveRestrictionModel']->create($this->pid, $roleId, $this->col($this->pid, 'In progress'), $this->col($this->pid, 'Done'), true);
+        $this->container['projectUserRoleModel']->changeUserRole($this->pid, $this->carmelo, 'own-moves');
+        $rows = array_column($this->rpc()['rows'], 'fix', 'task_id');
+        $this->assertSame(['mismatch', true], [$rows[$own]['action'], $rows[$own]['oneclick']]);
+        $this->assertSame(['donesubs', false], [$rows[$agents]['action'], $rows[$agents]['oneclick']]);
+    }
+
     public function testCustomRoleCloseRestrictionTurnsDoneSubtasksOneClickOff(): void
     {
         $t = $this->task($this->pid, 'In progress', $this->carmelo);

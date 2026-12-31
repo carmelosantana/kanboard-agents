@@ -12,6 +12,7 @@ use Kanboard\Plugin\Agents\Model\WipQuery;
 use Kanboard\Plugin\Agents\Model\WipScope;
 use Kanboard\Plugin\Agents\Model\WipView;
 use Kanboard\Plugin\Agents\Subscriber\MoveProvenanceSubscriber;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 class WipFixServiceTest extends Base
 {
@@ -215,6 +216,52 @@ class WipFixServiceTest extends Base
         $this->assertSame(['ok' => false, 'reason' => 'forbidden'], $this->fix($t, 'move_to_done'));
         $this->assertNotSame($this->col($this->pid, 'Done'), (int) $this->task_($t)['column_id']);
         $this->assertSame([], $this->container['commentModel']->getAll($t));
+    }
+
+    /** Move rules of a custom role as [from, to, only their own tasks], in the order they were made. */
+    public static function ownTasksOnly(): array
+    {
+        return [
+            'the rule for this move' => [[['In progress', 'Done', true]]],
+            'made for the way back' => [[['Done', 'In progress', true]]],
+            'after a rule for another column' => [[['In progress', 'Backlog', false], ['In progress', 'Done', true]]],
+            'not draggable on the board' => [[['In progress', 'Backlog', true], ['In progress', 'Done', false]]],
+        ];
+    }
+
+    #[DataProvider('ownTasksOnly')]
+    public function testCustomRoleMayMoveOnlyItsOwnTasks(array $rules): void
+    {
+        $this->moveRules($rules);
+        $others = [$this->closedOutsideDone($this->claude), $this->allSubtasksDone($this->claude), $this->allSubtasksDone(0)];
+        foreach ($others as $t) {
+            $before = $this->task_($t);
+            $this->assertSame(['ok' => false, 'reason' => 'forbidden'], $this->fix($t, 'move_to_done'));
+            $this->assertSame($before, $this->task_($t));
+            $this->assertSame([], $this->container['commentModel']->getAll($t));
+        }
+        $own = $this->allSubtasksDone($this->carmelo);
+        $this->assertTrue($this->fix($own, 'move_to_done')['ok']);
+        $this->assertSame([$this->col($this->pid, 'Done'), 0], [(int) $this->task_($own)['column_id'], (int) $this->task_($own)['is_active']]);
+    }
+
+    /** A ticket already in Done only closes, so rules about moving say nothing about it. */
+    public function testMoveRulesDoNotStopClosingInDone(): void
+    {
+        $t = $this->task($this->pid, 'Done', $this->claude);
+        $this->subtask($t, 'a', 2);
+        $this->moveRules([['In progress', 'Done', true]]);
+        $this->assertTrue($this->fix($t, 'move_to_done')['ok']);
+        $this->assertSame(0, (int) $this->task_($t)['is_active']);
+    }
+
+    private function moveRules(array $rules): void
+    {
+        $roleId = $this->container['projectRoleModel']->create($this->pid, 'own-moves');
+        foreach ($rules as [$from, $to, $own]) {
+            $this->container['columnMoveRestrictionModel']->create($this->pid, $roleId, $this->col($this->pid, $from), $this->col($this->pid, $to), $own);
+        }
+        $this->container['projectUserRoleModel']->changeUserRole($this->pid, $this->carmelo, 'own-moves');
     }
 
     public function testCustomRoleAssigneeRestrictionIsHonoured(): void
