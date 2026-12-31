@@ -5,6 +5,9 @@ require_once __DIR__.'/WipFixture.php';
 use KanboardTests\units\Base;
 use Kanboard\Core\Security\Role;
 use Kanboard\Model\ProjectRoleRestrictionModel;
+use Kanboard\Model\TaskModel;
+use Kanboard\Model\TaskModificationModel;
+use Kanboard\Model\TaskPositionModel;
 use Kanboard\Plugin\Agents\Api\AgentsWipProcedure;
 use Kanboard\Plugin\Agents\Model\WipCatalogue;
 use Kanboard\Plugin\Agents\Model\WipFixService;
@@ -262,6 +265,116 @@ class WipFixServiceTest extends Base
             $this->container['columnMoveRestrictionModel']->create($this->pid, $roleId, $this->col($this->pid, $from), $this->col($this->pid, $to), $own);
         }
         $this->container['projectUserRoleModel']->changeUserRole($this->pid, $this->carmelo, 'own-moves');
+    }
+
+    /** One of the project's automatic actions, as a project manager sets it up. */
+    private function automatic(string $action, string $event, array $params): void
+    {
+        $this->container['actionModel']->create([
+            'project_id' => $this->pid, 'event_name' => $event, 'action_name' => '\\Kanboard\\Action\\'.$action, 'params' => $params,
+        ]);
+        $this->container['actionManager']->attachEvents();
+    }
+
+    /** Taken to a project the caller cannot see as soon as it enters Done: nothing more is written there. */
+    public function testATicketThatLeavesTheProjectOnTheWayIsNotClosedThere(): void
+    {
+        $elsewhere = $this->project('Private');
+        $this->automatic('TaskMoveAnotherProject', TaskModel::EVENT_MOVE_COLUMN, ['column_id' => $this->col($this->pid, 'Done'), 'project_id' => $elsewhere]);
+        $t = $this->allSubtasksDone($this->claude);
+        $this->assertSame(['ok' => false, 'reason' => 'changed'], $this->fix($t, 'move_to_done'));
+        $this->assertSame([$elsewhere, 1], [(int) $this->task_($t)['project_id'], (int) $this->task_($t)['is_active']]);
+        $this->assertSame([], $this->container['commentModel']->getAll($t));
+    }
+
+    public static function leavingAfterTheFix(): array
+    {
+        return ['when it enters Done' => [TaskModel::EVENT_MOVE_COLUMN, 'mismatch'], 'when it is closed' => [TaskModel::EVENT_CLOSE, 'donesubs']];
+    }
+
+    /** The fix itself is done by then, but its comment would land in a project the caller cannot see. */
+    #[DataProvider('leavingAfterTheFix')]
+    public function testNoCommentFollowsATicketOutOfTheProject(string $event, string $flag): void
+    {
+        $elsewhere = $this->project('Private');
+        $this->automatic('TaskMoveAnotherProject', $event, ['column_id' => $this->col($this->pid, 'Done'), 'project_id' => $elsewhere]);
+        $t = $flag === 'mismatch' ? $this->closedOutsideDone($this->claude) : $this->allSubtasksDone($this->claude);
+        $this->assertSame(['ok' => true, 'task_id' => $t, 'action' => 'move_to_done', 'comment_id' => 0], $this->fix($t, 'move_to_done'));
+        $this->assertSame([$elsewhere, 1], [(int) $this->task_($t)['project_id'], (int) $this->task_($t)['is_active']], 'Kanboard reopens it there');
+        $this->assertSame([], $this->container['commentModel']->getAll($t));
+    }
+
+    public function testNoCommentFollowsAnAssignedTicketOutOfTheProject(): void
+    {
+        $elsewhere = $this->project('Private');
+        $this->container['dispatcher']->addListener(TaskModel::EVENT_ASSIGNEE_CHANGE, function ($event) use ($elsewhere): void {
+            $this->container['taskProjectMoveModel']->moveToProject($event->getTaskId(), $elsewhere);
+        });
+        $t = $this->task($this->pid, 'In progress');
+        $this->assertSame(0, $this->fix($t, 'assign', $this->claude)['comment_id']);
+        $this->assertSame($elsewhere, (int) $this->task_($t)['project_id']);
+        $this->assertSame([], $this->container['commentModel']->getAll($t));
+    }
+
+    /** Given to somebody outside the caller's view on the way: closing it is up to them. */
+    public function testATicketThatGetsAnotherOwnerOnTheWayStaysOpen(): void
+    {
+        $other = $this->user('dana');
+        $this->container['projectUserRoleModel']->addUser($this->pid, $other, Role::PROJECT_MEMBER);
+        $this->automatic('TaskAssignSpecificUser', TaskModel::EVENT_MOVE_COLUMN, ['column_id' => $this->col($this->pid, 'Done'), 'user_id' => $other]);
+        $t = $this->allSubtasksDone($this->claude);
+        $this->assertSame(['ok' => false, 'reason' => 'changed'], $this->fix($t, 'move_to_done'));
+        $this->assertSame([$other, 1], [(int) $this->task_($t)['owner_id'], (int) $this->task_($t)['is_active']]);
+        $this->assertSame([], $this->container['commentModel']->getAll($t));
+    }
+
+    /** The right to close was checked for Done, not for the column another action chose. */
+    public function testATicketMovedOnFromDoneStaysOpen(): void
+    {
+        $this->container['dispatcher']->addListener(TaskModel::EVENT_MOVE_COLUMN, function ($event): void {
+            if ((int) $event['task']['column_id'] === $this->col($this->pid, 'Done')) {
+                $this->container['taskPositionModel']->movePosition($this->pid, $event->getTaskId(), $this->col($this->pid, 'Backlog'), 1);
+            }
+        });
+        $t = $this->allSubtasksDone($this->claude);
+        $this->assertSame(['ok' => false, 'reason' => 'changed'], $this->fix($t, 'move_to_done'));
+        $this->assertSame([$this->col($this->pid, 'Backlog'), 1], [(int) $this->task_($t)['column_id'], (int) $this->task_($t)['is_active']]);
+    }
+
+    public function testATicketClosedByAnAutomaticActionIsNotClosedTwice(): void
+    {
+        $this->automatic('TaskCloseColumn', TaskModel::EVENT_MOVE_COLUMN, ['column_id' => $this->col($this->pid, 'Done')]);
+        $closed = 0;
+        $this->container['dispatcher']->addListener(TaskModel::EVENT_CLOSE, function () use (&$closed): void {
+            $closed++;
+        });
+        $t = $this->allSubtasksDone($this->claude);
+        $this->assertTrue($this->fix($t, 'move_to_done')['ok']);
+        $this->assertSame([1, 0], [$closed, (int) $this->task_($t)['is_active']]);
+        $this->assertStringStartsWith('🧭 WIP view: Move to Done', $this->lastComment($t));
+    }
+
+    public function testAnAssignmentThatFailsIsNotReportedAsDone(): void
+    {
+        $t = $this->task($this->pid, 'In progress');
+        $update = $this->createMock(TaskModificationModel::class);
+        $update->method('update')->willReturn(false);
+        unset($this->container['taskModificationModel']);
+        $this->container['taskModificationModel'] = $update;
+        $this->assertSame(['ok' => false, 'reason' => 'changed'], $this->fix($t, 'assign', $this->claude));
+        $this->assertSame([], $this->container['commentModel']->getAll($t));
+    }
+
+    public function testAMoveThatFailsIsNotReportedAsDone(): void
+    {
+        $t = $this->allSubtasksDone($this->claude);
+        $move = $this->createMock(TaskPositionModel::class);
+        $move->method('movePosition')->willReturn(false);
+        unset($this->container['taskPositionModel']);
+        $this->container['taskPositionModel'] = $move;
+        $this->assertSame(['ok' => false, 'reason' => 'changed'], $this->fix($t, 'move_to_done'));
+        $this->assertSame(1, (int) $this->task_($t)['is_active']);
+        $this->assertSame([], $this->container['commentModel']->getAll($t));
     }
 
     public function testCustomRoleAssigneeRestrictionIsHonoured(): void

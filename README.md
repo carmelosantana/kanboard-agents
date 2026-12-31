@@ -80,7 +80,8 @@ use the tool. The read-only, core and admin catalogs exclude it.
     — read-only. The application token may call it and must pass `owner_user_id`. Refusals come back
     in `denied: {user_ids, project_ids}`, never as an error.
   - `applyWipFix(task_id, action = move_to_done|assign, expected_date_modification, assignee_id?)` →
-    `{ok: true, task_id, action, comment_id}` or `{ok: false, reason}`. Refuses the application token.
+    `{ok: true, task_id, action, comment_id}` or `{ok: false, reason}`. Refuses the application token. If an
+    automatic action of the project gives the ticket to somebody else or moves it on, the fix stops there.
   - `adoptAgent(agent_user_id, owner_user_id, kind)` — app-admin only: registers an existing user as an
     agent of an owner (also on My Agents for admins). An administrator cannot be adopted (`agent_is_admin`).
   - `createAgent(owner_user_id, kind, label = '')` — app-admin only: creates an API-only agent for an

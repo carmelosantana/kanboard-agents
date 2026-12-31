@@ -3,6 +3,7 @@ namespace Kanboard\Plugin\Agents\Model;
 
 use Kanboard\Core\Base;
 use Kanboard\Core\Security\Role;
+use Kanboard\Model\TaskModel;
 
 // The one write path for the WIP view (Decisions 19-22), shared by the page's CSRF POST and the
 // applyWipFix RPC. Guards, then moves/closes/assigns, then posts the 🧭 comment. Move provenance
@@ -18,6 +19,7 @@ class WipFixService extends Base
     private ?array $callerScope = null;
 
     /**
+     * comment_id is 0 when an automatic action took the ticket out of the project before the comment.
      * @return array{ok: true, task_id: int, action: string, comment_id: int}
      *       | array{ok: false, reason: 'changed'|'not_flagged'|'forbidden'|'hold'|'invalid_assignee'|'no_done_column'}
      */
@@ -90,7 +92,9 @@ class WipFixService extends Base
             if (! $this->mayChange('assign', $flag, $task, null)) {
                 return self::no('forbidden');
             }
-            $this->taskModificationModel->update(['id' => $taskId, 'owner_id' => $assignee]);
+            if (! $this->taskModificationModel->update(['id' => $taskId, 'owner_id' => $assignee])) {
+                return self::no('changed');
+            }
             $label = 'Assign to '.$candidates[$assignee];
         } else {
             if ($columns[$pid]['done'] === []) {
@@ -104,21 +108,38 @@ class WipFixService extends Base
             if ((int) $task['column_id'] !== $done) {
                 $position = $this->taskFinderModel->countByColumnAndSwimlaneId($pid, $done, $swimlane) + 1;
                 // onlyOpen=false: a Closed-not-in-Done ticket moves and stays closed.
-                $this->taskPositionModel->movePosition($pid, $taskId, $done, $position, $swimlane, true, false);
+                if (! $this->taskPositionModel->movePosition($pid, $taskId, $done, $position, $swimlane, true, false)) {
+                    return self::no('changed');
+                }
             }
-            if ($flag === 'donesubs') {
-                $this->taskStatusModel->close($taskId);
+            if ($flag === 'donesubs' && ! $this->closeInDone($taskId, $pid, $done, $scope)) {
+                return self::no('changed');
             }
             $label = 'Move to Done';
         }
 
-        $commentId = $this->commentModel->create([
+        // The project's automatic actions have run by now. The caller may write in $pid, not where the ticket went.
+        $commentId = $this->taskFinderModel->getProjectId($taskId) !== $pid ? 0 : $this->commentModel->create([
             'task_id' => $taskId,
             'user_id' => (int) $this->userSession->getId(),
             'comment' => self::comment($label, $cat->flag($flag)['label'], $this->userSession->getUsername()),
         ]);
 
         return ['ok' => true, 'task_id' => $taskId, 'action' => $action, 'comment_id' => (int) $commentId];
+    }
+
+    /**
+     * Closes the ticket that apply() just moved, if it is still the caller's to close. The project's automatic actions
+     * run as part of the move, and can take it to another project or column, give it to somebody else, or close it.
+     */
+    private function closeInDone(int $taskId, int $pid, int $done, array $scope): bool
+    {
+        $task = $this->taskFinderModel->getById($taskId);
+        if (empty($task) || (int) $task['project_id'] !== $pid || (int) $task['column_id'] !== $done
+            || ! self::mayFixOwner((int) $task['owner_id'], $scope)) {
+            return false;
+        }
+        return (int) $task['is_active'] === TaskModel::STATUS_CLOSED || $this->taskStatusModel->close($taskId);
     }
 
     /** Tickets tagged `hold` or `wayfinder:*` are never moved to Done. */

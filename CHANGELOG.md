@@ -6,6 +6,7 @@
 - The copy buttons for a session appear only when its id is a plain one: letters, digits, dots, dashes and underscores.
 - A new agent's API token stays out of Kanboard's debug log.
 - Assigning a ticket or moving it to Done from the Work in progress page follows every restriction of a custom project role.
+- A one-click fix stops when an automatic action of the project takes the ticket elsewhere or gives it to somebody else.
 
 ## 0.13.0 — 2026-12-27
 
